@@ -7,6 +7,7 @@ import uuid
 import tkinter as tk
 from tkinter import ttk, messagebox
 import minecraft_launcher_lib
+import updater
 
 MINERALES_DATA = {
     "Diamante": {
