@@ -251,7 +251,7 @@ class MiMinecraftLauncherJava:
         self.entrada_puerto.insert(0, self.config.get("puerto", "25599"))
         self.entrada_puerto.pack(side=tk.LEFT, padx=(4, 8))
 
-                self.var_sync = tk.BooleanVar(value=True)
+        self.var_sync = tk.BooleanVar(value=True)
         ttk.Checkbutton(
             fila_sync,
             text="Sincronizar capa Y en tiempo real",
