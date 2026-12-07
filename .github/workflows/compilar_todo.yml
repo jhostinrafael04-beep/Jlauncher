@@ -5,6 +5,9 @@ on:
     branches: [ main, master ]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   compilar-launcher:
     name: Compilar Launcher (.exe)
@@ -27,11 +30,12 @@ jobs:
         run: |
           pyinstaller --onefile --windowed --name "MiLauncherMinecraft" launcher/launcher_java.py
 
-      - name: Subir Launcher compilado
-        uses: actions/upload-artifact@v4
+      - name: Publicar Launcher en Release
+        uses: softprops/action-gh-release@v2
         with:
-          name: MiLauncherMinecraft-Windows
-          path: dist/MiLauncherMinecraft.exe
+          tag_name: ultima-compilacion
+          name: Ultima Compilacion (Launcher + Mods)
+          files: dist/MiLauncherMinecraft.exe
 
   compilar-mod:
     name: Compilar Mod Fabric (${{ matrix.mc }})
@@ -91,10 +95,11 @@ jobs:
             -Pfabric_version=${{ matrix.fabric }} \
             -Pjava_release=${{ matrix.java }}
 
-      - name: Subir Mod .jar compilado
-        uses: actions/upload-artifact@v4
+      - name: Publicar Mod .jar en Release
+        uses: softprops/action-gh-release@v2
         with:
-          name: ModXray-MC-${{ matrix.mc }}
-          path: |
+          tag_name: ultima-compilacion
+          name: Ultima Compilacion (Launcher + Mods)
+          files: |
             mod-fabric/build/libs/*.jar
             !mod-fabric/build/libs/*-sources.jar
