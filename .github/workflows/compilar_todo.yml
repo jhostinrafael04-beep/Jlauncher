@@ -47,27 +47,22 @@ jobs:
           - mc: "1.18.2"
             yarn: "1.18.2+build.4"
             loader: "0.16.9"
-            fabric: "0.77.0+1.18.2"
             java: "17"
           - mc: "1.19.4"
             yarn: "1.19.4+build.2"
             loader: "0.16.9"
-            fabric: "0.87.2+1.19.4"
             java: "17"
           - mc: "1.20.1"
             yarn: "1.20.1+build.10"
             loader: "0.16.9"
-            fabric: "0.92.2+1.20.1"
             java: "17"
           - mc: "1.20.4"
             yarn: "1.20.4+build.3"
             loader: "0.16.9"
-            fabric: "0.97.2+1.20.4"
             java: "17"
           - mc: "1.21.1"
             yarn: "1.21.1+build.3"
             loader: "0.16.9"
-            fabric: "0.114.0+1.21.1"
             java: "21"
 
     steps:
@@ -83,7 +78,7 @@ jobs:
       - name: Configurar Gradle sin wrapper local
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.8'
+          gradle-version: '8.10'
 
       - name: Compilar Mod para Minecraft ${{ matrix.mc }}
         working-directory: ./mod-fabric
@@ -92,7 +87,6 @@ jobs:
             -Pminecraft_version=${{ matrix.mc }} \
             -Pyarn_mappings=${{ matrix.yarn }} \
             -Ploader_version=${{ matrix.loader }} \
-            -Pfabric_version=${{ matrix.fabric }} \
             -Pjava_release=${{ matrix.java }}
 
       - name: Publicar Mod .jar en Release
