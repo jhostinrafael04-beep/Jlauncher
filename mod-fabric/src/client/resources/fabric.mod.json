@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "id": "mixray",
+  "version": "${version}",
+  "name": "Mi X-Ray",
+  "description": "X-Ray con tecla X, vision nocturna y sincronizacion UDP",
+  "authors": ["JugadorLocal"],
+  "license": "MIT",
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      "com.example.MiXrayClient"
+    ]
+  },
+  "mixins": [
+    "mixray.client.mixins.json"
+  ],
+  "depends": {
+    "fabricloader": ">=0.15.0",
+    "minecraft": ">=1.18.2",
+    "fabric-api": "*"
+  }
+}
