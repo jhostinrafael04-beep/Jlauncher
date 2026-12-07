@@ -1,10 +1,7 @@
 package com.example;
 
 import net.fabricmc.api.ClientModInitializer;
-import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
-import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
-import net.minecraft.client.option.KeyBinding;
-import net.minecraft.client.util.InputUtil;
+import net.minecraft.client.MinecraftClient;
 import org.lwjgl.glfw.GLFW;
 
 import java.net.DatagramPacket;
@@ -14,49 +11,48 @@ import java.nio.charset.StandardCharsets;
 
 public class MiXrayClient implements ClientModInitializer {
     public static boolean xrayActivo = false;
-    private static KeyBinding teclaXray;
-    private int contadorTicks = 0;
+    private static int contadorTicks = 0;
 
     @Override
     public void onInitializeClient() {
-        teclaXray = KeyBindingHelper.registerKeyBinding(new KeyBinding(
-            "key.mixray.activar",
-            InputUtil.Type.KEYSYM,
-            GLFW.GLFW_KEY_X,
-            "category.mixray.general"
-        ));
+        // No requiere registrar eventos de Fabric API
+    }
 
-        ClientTickEvents.END_CLIENT_TICK.register(client -> {
-            // Activa X-Ray solo mientras mantienes presionada la tecla X
-            boolean presionando = teclaXray.isPressed();
-            if (presionando != xrayActivo) {
-                xrayActivo = presionando;
-                if (client.worldRenderer != null) {
-                    client.worldRenderer.reload();
-                }
+    public static void alHacerTick(MinecraftClient client) {
+        if (client.getWindow() == null) return;
+
+        // 1. Detecta directamente si mantienes presionada la tecla X (solo si no hay menús abiertos)
+        long ventana = client.getWindow().getHandle();
+        boolean presionando = client.currentScreen == null &&
+            GLFW.glfwGetKey(ventana, GLFW.GLFW_KEY_X) == GLFW.GLFW_PRESS;
+
+        if (presionando != xrayActivo) {
+            xrayActivo = presionando;
+            if (client.worldRenderer != null) {
+                client.worldRenderer.reload();
             }
+        }
 
-            // Envía la coordenada Y y dimensión al launcher cada 1 segundo (20 ticks)
-            if (client.player != null && client.world != null) {
-                contadorTicks++;
-                if (contadorTicks >= 20) {
-                    contadorTicks = 0;
-                    int yActual = client.player.getBlockY();
-                    String dim = client.world.getRegistryKey().getValue().getPath().contains("nether")
-                        ? "Nether" : "Overworld";
-                    String mensaje = yActual + "|" + dim;
+        // 2. Envía tu altura Y y dimensión al launcher cada 1 segundo (20 ticks)
+        if (client.player != null && client.world != null) {
+            contadorTicks++;
+            if (contadorTicks >= 20) {
+                contadorTicks = 0;
+                int yActual = client.player.getBlockY();
+                String dim = client.world.getRegistryKey().getValue().getPath().contains("nether")
+                    ? "Nether" : "Overworld";
+                String mensaje = yActual + "|" + dim;
 
-                    new Thread(() -> {
-                        try (DatagramSocket socket = new DatagramSocket()) {
-                            byte[] datos = mensaje.getBytes(StandardCharsets.UTF_8);
-                            DatagramPacket paquete = new DatagramPacket(
-                                datos, datos.length, InetAddress.getByName("127.0.0.1"), 25599
-                            );
-                            socket.send(paquete);
-                        } catch (Exception ignored) {}
-                    }).start();
-                }
+                new Thread(() -> {
+                    try (DatagramSocket socket = new DatagramSocket()) {
+                        byte[] datos = mensaje.getBytes(StandardCharsets.UTF_8);
+                        DatagramPacket paquete = new DatagramPacket(
+                            datos, datos.length, InetAddress.getByName("127.0.0.1"), 25599
+                        );
+                        socket.send(paquete);
+                    } catch (Exception ignored) {}
+                }).start();
             }
-        });
+        }
     }
 }
