@@ -28,7 +28,7 @@ jobs:
 
       - name: Generar ejecutable .exe
         run: |
-          pyinstaller --onefile --windowed --name "MiLauncherMinecraft" launcher/launcher_java.py
+          pyinstaller --onefile --windowed --paths launcher --name "MiLauncherMinecraft" launcher/launcher_java.py
 
       - name: Publicar Launcher en Release
         uses: softprops/action-gh-release@v2
