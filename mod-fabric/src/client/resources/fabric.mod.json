@@ -3,7 +3,7 @@
   "id": "mixray",
   "version": "${version}",
   "name": "Mi X-Ray",
-  "description": "X-Ray con tecla X, vision nocturna y sincronizacion UDP",
+  "description": "X-Ray independiente con tecla X, vision nocturna y sincronizacion UDP",
   "authors": ["JugadorLocal"],
   "license": "MIT",
   "environment": "client",
@@ -17,7 +17,6 @@
   ],
   "depends": {
     "fabricloader": ">=0.15.0",
-    "minecraft": ">=1.18.2",
-    "fabric-api": "*"
+    "minecraft": ">=1.18.2"
   }
 }
