@@ -142,6 +142,11 @@ class MiMinecraftLauncherJava:
     def crear_interfaz(self):
         barra_sup = ttk.Frame(self.root, padding=(10, 6, 10, 0))
         barra_sup.pack(fill=tk.X)
+        ttk.Button(
+            barra_sup,
+            text="Actualizar Launcher",
+            command=lambda: updater.iniciar_actualizacion(self)
+        ).pack(side=tk.LEFT)
 
         self.var_topmost = tk.BooleanVar(value=False)
         ttk.Checkbutton(
