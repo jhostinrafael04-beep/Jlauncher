@@ -37,8 +37,14 @@ public class MiXrayClient implements ClientModInitializer {
             if (xrayActivo) {
                 // Activa visión nocturna visual en el cliente para ver los minerales claros
                 client.player.addEffect(new MobEffectInstance(MobEffects.NIGHT_VISION, 999999, 0, false, false));
+                if (client.options != null) {
+                    client.options.gamma().set(15.0);
+                }
             } else {
                 client.player.removeEffect(MobEffects.NIGHT_VISION);
+                if (client.options != null) {
+                    client.options.gamma().set(1.0);
+                }
             }
 
             int cx = client.player.getBlockX() >> 4;
