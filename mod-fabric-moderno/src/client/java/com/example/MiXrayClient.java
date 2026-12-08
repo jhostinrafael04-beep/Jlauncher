@@ -27,7 +27,9 @@ public class MiXrayClient implements ClientModInitializer {
 
         if (presionando != xrayActivo) {
             xrayActivo = presionando;
-            recargarRenderizado(client);
+           if (client.levelRenderer != null) {
+                client.levelRenderer.allChanged();
+            }
         }
 
         if (client.player != null && client.level != null) {
