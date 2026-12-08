@@ -97,3 +97,44 @@ jobs:
           files: |
             mod-fabric/build/libs/*.jar
             !mod-fabric/build/libs/*-sources.jar
+
+  compilar-mod-moderno:
+    name: Compilar Mod Moderno (${{ matrix.mc }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - mc: "26.3"
+            loader: "0.20.1"
+
+    steps:
+      - name: Descargar codigo
+        uses: actions/checkout@v4
+
+      - name: Configurar Java 25
+        uses: actions/setup-java@v4
+        with:
+          java-version: '25'
+          distribution: 'temurin'
+
+      - name: Configurar Gradle 9.6.0
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.6.0'
+
+      - name: Compilar Mod para Minecraft ${{ matrix.mc }}
+        working-directory: ./mod-fabric-moderno
+        run: |
+          gradle build \
+            -Pminecraft_version=${{ matrix.mc }} \
+            -Ploader_version=${{ matrix.loader }}
+
+      - name: Publicar Mod Moderno en Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ultima-compilacion
+          name: Ultima Compilacion (Launcher + Mods)
+          files: |
+            mod-fabric-moderno/build/libs/*.jar
+            !mod-fabric-moderno/build/libs/*-sources.jar
