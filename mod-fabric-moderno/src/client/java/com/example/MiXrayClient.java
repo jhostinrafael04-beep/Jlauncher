@@ -26,13 +26,15 @@ public class MiXrayClient implements ClientModInitializer {
         // 88 = Tecla X
         boolean presionando = InputConstants.isKeyDown(88);
 
-        if (presionando != xrayActivo) {
+               if (presionando != xrayActivo) {
             xrayActivo = presionando;
-            // Muestra aviso en pantalla para confirmar que la tecla X se detectó
-            client.player.displayClientMessage(
-                Component.literal(xrayActivo ? "§a[X-Ray ON]" : "§c[X-Ray OFF]"),
-                true
-            );
+            // Muestra aviso en pantalla encima de la barra de objetos
+            if (client.gui != null) {
+                client.gui.setOverlayMessage(
+                    Component.literal(xrayActivo ? "§a[X-Ray ON]" : "§c[X-Ray OFF]"),
+                    false
+                );
+            }
             recargarChunksCercanos(client);
         }
 
