@@ -14,6 +14,8 @@ import java.nio.charset.StandardCharsets;
 public class MiXrayClient implements ClientModInitializer {
     public static boolean xrayActivo = false;
     private static int contadorTicks = 0;
+    private static int cooldownRecarga = 0;
+    private static Method metodoDirty = null;
 
     @Override
     public void onInitializeClient() {
@@ -22,12 +24,17 @@ public class MiXrayClient implements ClientModInitializer {
     public static void alHacerTick(Minecraft client) {
         if (client.getWindow() == null || client.player == null) return;
 
+        if (cooldownRecarga > 0) {
+            cooldownRecarga--;
+        }
+
         // 88 = Tecla X
         boolean presionando = InputConstants.isKeyDown(88);
 
-        if (presionando != xrayActivo) {
+        if (presionando != xrayActivo && cooldownRecarga == 0) {
             xrayActivo = presionando;
-            recargarChunksCercanos(client);
+            cooldownRecarga = 10; // Evita congelamientos si pulsas teclas rápido
+            recargarSoloSecciones(client);
         }
 
         if (client.level != null) {
@@ -51,32 +58,36 @@ public class MiXrayClient implements ClientModInitializer {
         }
     }
 
-    private static void recargarChunksCercanos(Minecraft client) {
+    private static void recargarSoloSecciones(Minecraft client) {
         if (client.levelRenderer == null || client.player == null) return;
-        int px = client.player.getBlockX();
-        int py = client.player.getBlockY();
-        int pz = client.player.getBlockZ();
-        int cx = px >> 4;
-        int cy = py >> 4;
-        int cz = pz >> 4;
 
-        for (Method m : client.levelRenderer.getClass().getMethods()) {
-            Class<?>[] p = m.getParameterTypes();
-            if (m.getReturnType() == void.class) {
-                try {
-                    if (p.length == 6 && p[0] == int.class && p[5] == int.class) {
-                        m.invoke(client.levelRenderer, px - 64, py - 64, pz - 64, px + 64, py + 64, pz + 64);
-                    } else if (p.length == 3 && p[0] == int.class && p[1] == int.class && p[2] == int.class) {
-                        for (int x = cx - 4; x <= cx + 4; x++) {
-                            for (int y = cy - 4; y <= cy + 4; y++) {
-                                for (int z = cz - 4; z <= cz + 4; z++) {
-                                    m.invoke(client.levelRenderer, x, y, z);
-                                }
-                            }
-                        }
-                    }
-                } catch (Exception ignored) {}
+        // Busca únicamente el método que contiene "dirty" en su nombre (evita llamar métodos ajenos)
+        if (metodoDirty == null) {
+            for (Method m : client.levelRenderer.getClass().getMethods()) {
+                Class<?>[] p = m.getParameterTypes();
+                if (m.getReturnType() == void.class && m.getName().toLowerCase().contains("dirty") &&
+                    p.length == 3 && p[0] == int.class && p[1] == int.class && p[2] == int.class) {
+                    metodoDirty = m;
+                    break;
+                }
             }
         }
+
+        if (metodoDirty == null) return;
+
+        int cx = client.player.getBlockX() >> 4;
+        int cy = client.player.getBlockY() >> 4;
+        int cz = client.player.getBlockZ() >> 4;
+
+        try {
+            // Radio ligero de 2 chunks (solo 27 secciones) para 0 lag
+            for (int x = cx - 2; x <= cx + 2; x++) {
+                for (int y = cy - 2; y <= cy + 2; y++) {
+                    for (int z = cz - 2; z <= cz + 2; z++) {
+                        metodoDirty.invoke(client.levelRenderer, x, y, z);
+                    }
+                }
+            }
+        } catch (Exception ignored) {}
     }
 }
