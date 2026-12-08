@@ -55,7 +55,7 @@ def _ejecutar_actualizacion(app, token):
 
     try:
         creationflags = subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0
-        url_api = "https://" + "https://github.com" + GITHUB_REPO + "/releases/tags/" + RELEASE_TAG
+        url_api = "https://api.github.com/repos/{GITHUB_REPO}/releases/tags/{RELEASE_TAG}"
 
         res_api = subprocess.run(
             [
