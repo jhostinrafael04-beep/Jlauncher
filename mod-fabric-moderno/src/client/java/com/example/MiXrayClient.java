@@ -3,6 +3,7 @@ package com.example;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.fabricmc.api.ClientModInitializer;
 import net.minecraft.client.Minecraft;
+import net.minecraft.network.chat.Component;
 import net.minecraft.world.level.Level;
 
 import java.lang.reflect.Method;
@@ -20,18 +21,22 @@ public class MiXrayClient implements ClientModInitializer {
     }
 
     public static void alHacerTick(Minecraft client) {
-        if (client.getWindow() == null) return;
+        if (client.getWindow() == null || client.player == null) return;
 
         // 88 = Tecla X
-        boolean jugandoSinMenu = client.mouseHandler != null && client.mouseHandler.isMouseGrabbed();
-        boolean presionando = jugandoSinMenu && InputConstants.isKeyDown(88);
+        boolean presionando = InputConstants.isKeyDown(88);
 
         if (presionando != xrayActivo) {
             xrayActivo = presionando;
+            // Muestra aviso en pantalla para confirmar que la tecla X se detectó
+            client.player.displayClientMessage(
+                Component.literal(xrayActivo ? "§a[X-Ray ON]" : "§c[X-Ray OFF]"),
+                true
+            );
             recargarChunksCercanos(client);
         }
 
-        if (client.player != null && client.level != null) {
+        if (client.level != null) {
             contadorTicks++;
             if (contadorTicks >= 20) {
                 contadorTicks = 0;
@@ -54,24 +59,31 @@ public class MiXrayClient implements ClientModInitializer {
 
     private static void recargarChunksCercanos(Minecraft client) {
         if (client.levelRenderer == null || client.player == null) return;
-        int cx = client.player.getBlockX() >> 4;
-        int cy = client.player.getBlockY() >> 4;
-        int cz = client.player.getBlockZ() >> 4;
+        int px = client.player.getBlockX();
+        int py = client.player.getBlockY();
+        int pz = client.player.getBlockZ();
+        int cx = px >> 4;
+        int cy = py >> 4;
+        int cz = pz >> 4;
 
-        // Busca el método setSectionDirty(int, int, int) en LevelRenderer
         for (Method m : client.levelRenderer.getClass().getMethods()) {
-            Class<?>[] params = m.getParameterTypes();
-            if (m.getReturnType() == void.class && params.length == 3 &&
-                params[0] == int.class && params[1] == int.class && params[2] == int.class) {
+            Class<?>[] p = m.getParameterTypes();
+            if (m.getReturnType() == void.class) {
                 try {
-                    for (int x = cx - 4; x <= cx + 4; x++) {
-                        for (int y = cy - 4; y <= cy + 4; y++) {
-                            for (int z = cz - 4; z <= cz + 4; z++) {
-                                m.invoke(client.levelRenderer, x, y, z);
+                    // Caso 1: Método de 6 enteros (setBlocksDirty)
+                    if (p.length == 6 && p[0] == int.class && p[5] == int.class) {
+                        m.invoke(client.levelRenderer, px - 64, py - 64, pz - 64, px + 64, py + 64, pz + 64);
+                    }
+                    // Caso 2: Método de 3 enteros (setSectionDirty)
+                    else if (p.length == 3 && p[0] == int.class && p[1] == int.class && p[2] == int.class) {
+                        for (int x = cx - 4; x <= cx + 4; x++) {
+                            for (int y = cy - 4; y <= cy + 4; y++) {
+                                for (int z = cz - 4; z <= cz + 4; z++) {
+                                    m.invoke(client.levelRenderer, x, y, z);
+                                }
                             }
                         }
                     }
-                    return;
                 } catch (Exception ignored) {}
             }
         }
