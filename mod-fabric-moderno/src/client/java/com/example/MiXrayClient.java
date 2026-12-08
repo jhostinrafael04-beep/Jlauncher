@@ -2,6 +2,7 @@ package com.example;
 
 import net.fabricmc.api.ClientModInitializer;
 import net.minecraft.client.Minecraft;
+import net.minecraft.world.level.Level;
 import org.lwjgl.glfw.GLFW;
 
 import java.net.DatagramPacket;
@@ -26,8 +27,18 @@ public class MiXrayClient implements ClientModInitializer {
 
         if (presionando != xrayActivo) {
             xrayActivo = presionando;
-            if (client.levelRenderer != null) {
-                client.levelRenderer.allChanged();
+            // En 26.3 forzamos la recarga de los chunks visibles mediante setSectionDirty o reload
+            if (client.levelRenderer != null && client.player != null) {
+                int cx = client.player.getBlockX() >> 4;
+                int cy = client.player.getBlockY() >> 4;
+                int cz = client.player.getBlockZ() >> 4;
+                for (int x = cx - 4; x <= cx + 4; x++) {
+                    for (int y = cy - 4; y <= cy + 4; y++) {
+                        for (int z = cz - 4; z <= cz + 4; z++) {
+                            client.levelRenderer.setSectionDirty(x, y, z);
+                        }
+                    }
+                }
             }
         }
 
@@ -36,8 +47,7 @@ public class MiXrayClient implements ClientModInitializer {
             if (contadorTicks >= 20) {
                 contadorTicks = 0;
                 int yActual = client.player.getBlockY();
-                String dim = client.level.dimension().location().getPath().contains("nether")
-                    ? "Nether" : "Overworld";
+                String dim = (client.level.dimension() == Level.NETHER) ? "Nether" : "Overworld";
                 String mensaje = yActual + "|" + dim;
 
                 new Thread(() -> {
