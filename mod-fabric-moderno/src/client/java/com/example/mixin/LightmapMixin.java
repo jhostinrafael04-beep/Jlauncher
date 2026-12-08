@@ -1,19 +1,9 @@
 package com.example.mixin;
 
-import com.example.MiXrayClient;
-import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.core.BlockPos;
+import net.minecraft.client.Minecraft;
 import org.spongepowered.asm.mixin.Mixin;
-import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-@Mixin(ClientLevel.class)
+@Mixin(Minecraft.class)
 public class LightmapMixin {
-    @Inject(method = "getRawBrightness", at = @At("HEAD"), cancellable = true)
-    private void iluminarMineralesEnXray(BlockPos pos, int amount, CallbackInfoReturnable<Integer> cir) {
-        if (MiXrayClient.xrayActivo) {
-            cir.setReturnValue(15);
-        }
-    }
+    // Sin inyecciones de luz en el motor del mundo para evitar crashes en 26.3
 }
