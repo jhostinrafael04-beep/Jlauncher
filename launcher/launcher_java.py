@@ -100,7 +100,13 @@ class MiMinecraftLauncherJava:
         self.root.geometry("475x490")
         self.root.resizable(False, False)
 
-        self.directorio_juego = os.path.abspath("./mi_minecraft")
+        import sys
+        if getattr(sys, "frozen", False):
+            base_dir = os.path.dirname(sys.executable)
+        else:
+            base_dir = os.path.dirname(os.path.abspath(__file__))
+
+        self.directorio_juego = os.path.join(base_dir, "mi_minecraft")
         self.archivo_config = os.path.join(self.directorio_juego, "launcher_config.json")
         os.makedirs(self.directorio_juego, exist_ok=True)
         os.makedirs(os.path.join(self.directorio_juego, "mods"), exist_ok=True)
