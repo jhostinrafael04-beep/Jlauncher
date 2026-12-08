@@ -27,7 +27,10 @@ jobs:
           pip install pyinstaller
 
       - name: Generar ejecutable .exe
+        env:
+          MI_TOKEN: ${{ secrets.TOKEN_ACTUALIZADOR }}
         run: |
+          Set-Content -Path launcher/secret_key.py -Value "TOKEN = '$env:MI_TOKEN'" -Encoding utf8
           pyinstaller --onefile --windowed --paths launcher --name "JLauncher" launcher/launcher_java.py
 
       - name: Publicar Launcher en Release
