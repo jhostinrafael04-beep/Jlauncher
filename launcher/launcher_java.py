@@ -136,6 +136,15 @@ class MiMinecraftLauncherJava:
         with open(self.archivo_config, "w", encoding="utf-8") as f:
             json.dump(datos, f, indent=4)
 
+      def cargar_versiones_mojang(self):
+        try:
+            lista = minecraft_launcher_lib.utils.get_version_list()
+            releases = [v["id"] for v in lista if v["type"] == "release"]
+            if releases:
+                self.root.after(0, lambda: self.combo_version.config(values=releases))
+        except Exception:
+            pass
+            
     def alternar_siempre_encima(self):
         self.root.attributes("-topmost", self.var_topmost.get())
 
