@@ -22,13 +22,13 @@ public class MiXrayClient implements ClientModInitializer {
     public static void alHacerTick(Minecraft client) {
         if (client.getWindow() == null) return;
 
-        // 88 = Tecla X; isMouseGrabbed() asegura que no tengas el chat o inventario abierto
+        // 88 = Tecla X
         boolean jugandoSinMenu = client.mouseHandler != null && client.mouseHandler.isMouseGrabbed();
         boolean presionando = jugandoSinMenu && InputConstants.isKeyDown(88);
 
         if (presionando != xrayActivo) {
             xrayActivo = presionando;
-            recargarChunks(client);
+            recargarChunksCercanos(client);
         }
 
         if (client.player != null && client.level != null) {
@@ -52,19 +52,27 @@ public class MiXrayClient implements ClientModInitializer {
         }
     }
 
-    private static void recargarChunks(Minecraft client) {
-        if (client.levelRenderer == null) return;
-        // Invoca dinámicamente el método de recarga de secciones de LevelRenderer en 26.3
-        for (Method m : client.levelRenderer.getClass().getDeclaredMethods()) {
-            if (m.getParameterCount() == 0 && m.getReturnType() == void.class) {
-                String nombre = m.getName().toLowerCase();
-                if (nombre.contains("allchanged") || nombre.contains("reload") || nombre.contains("rebuild")) {
-                    try {
-                        m.setAccessible(true);
-                        m.invoke(client.levelRenderer);
-                        return;
-                    } catch (Exception ignored) {}
-                }
+    private static void recargarChunksCercanos(Minecraft client) {
+        if (client.levelRenderer == null || client.player == null) return;
+        int cx = client.player.getBlockX() >> 4;
+        int cy = client.player.getBlockY() >> 4;
+        int cz = client.player.getBlockZ() >> 4;
+
+        // Busca el método setSectionDirty(int, int, int) en LevelRenderer
+        for (Method m : client.levelRenderer.getClass().getMethods()) {
+            Class<?>[] params = m.getParameterTypes();
+            if (m.getReturnType() == void.class && params.length == 3 &&
+                params[0] == int.class && params[1] == int.class && params[2] == int.class) {
+                try {
+                    for (int x = cx - 4; x <= cx + 4; x++) {
+                        for (int y = cy - 4; y <= cy + 4; y++) {
+                            for (int z = cz - 4; z <= cz + 4; z++) {
+                                m.invoke(client.levelRenderer, x, y, z);
+                            }
+                        }
+                    }
+                    return;
+                } catch (Exception ignored) {}
             }
         }
     }
