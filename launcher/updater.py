@@ -134,10 +134,12 @@ def _ejecutar_actualizacion(app, token):
         with open(ruta_bat, "w", encoding="utf-8") as bat:
             bat.write(
                 f'@echo off\n'
+                f'set "_MEIPASS2="\n'
+                f'set "PYTHONPATH="\n'
+                f'cd /d "{os.path.dirname(ruta_actual)}"\n'
                 f'timeout /t 5 /nobreak >nul\n'
                 f'move /y "{ruta_nueva}" "{ruta_actual}"\n'
                 f'start "" "{ruta_actual}"\n'
-                f'explorer.exe "{ruta_actual}"\n'
                 f'del "%~f0"\n'
             )
 
