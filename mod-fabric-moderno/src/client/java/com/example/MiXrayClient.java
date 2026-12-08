@@ -5,7 +5,6 @@ import net.fabricmc.api.ClientModInitializer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.level.Level;
 
-import java.lang.reflect.Method;
 import java.net.DatagramPacket;
 import java.net.DatagramSocket;
 import java.net.InetAddress;
@@ -22,13 +21,17 @@ public class MiXrayClient implements ClientModInitializer {
     public static void alHacerTick(Minecraft client) {
         if (client.getWindow() == null) return;
 
-        // 88 es el código de tecla X en InputConstants
-        boolean presionando = InputConstants.isKeyDown(88);
+        // 88 = Tecla X (solo cuando no hay pantallas/chat abiertos)
+        boolean presionando = client.screen == null && InputConstants.isKeyDown(88);
 
         if (presionando != xrayActivo) {
             xrayActivo = presionando;
-           if (client.levelRenderer != null) {
-                client.levelRenderer.allChanged();
+            if (client.levelRenderer != null && client.player != null) {
+                int px = client.player.getBlockX();
+                int py = client.player.getBlockY();
+                int pz = client.player.getBlockZ();
+                // Fuerza la reconstrucción visual de los chunks en un radio de 64 bloques
+                client.levelRenderer.setBlocksDirty(px - 64, py - 64, pz - 64, px + 64, py + 64, pz + 64);
             }
         }
 
@@ -52,6 +55,7 @@ public class MiXrayClient implements ClientModInitializer {
             }
         }
     }
+}
 
     private static void recargarRenderizado(Minecraft client) {
         if (client.levelRenderer == null) return;
