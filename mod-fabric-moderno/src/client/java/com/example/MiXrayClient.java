@@ -26,8 +26,8 @@ public class MiXrayClient implements ClientModInitializer {
             codigoTeclaX = InputConstants.getKey("key.keyboard.x").getValue();
         }
 
-        // Solo activo mientras mantienes presionada la tecla X (y sin menús abiertos)
-        boolean presionando = client.screen == null && InputConstants.isKeyDown(codigoTeclaX);
+                // Solo activo mientras mantienes presionada la tecla X
+        boolean presionando = InputConstants.isKeyDown(codigoTeclaX);
 
         if (presionando != xrayActivo) {
             xrayActivo = presionando;
