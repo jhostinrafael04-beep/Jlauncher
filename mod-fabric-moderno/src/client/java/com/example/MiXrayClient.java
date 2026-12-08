@@ -13,9 +13,9 @@ import java.nio.charset.StandardCharsets;
 
 public class MiXrayClient implements ClientModInitializer {
     public static boolean xrayActivo = false;
+    private static boolean teclaEstabaPresionada = false;
     private static int contadorTicks = 0;
-    private static int cooldownRecarga = 0;
-    private static Method metodoDirty = null;
+    private static Method metodoDirtyCache = null;
 
     @Override
     public void onInitializeClient() {
@@ -24,19 +24,15 @@ public class MiXrayClient implements ClientModInitializer {
     public static void alHacerTick(Minecraft client) {
         if (client.getWindow() == null || client.player == null) return;
 
-        if (cooldownRecarga > 0) {
-            cooldownRecarga--;
+        // Modo interruptor: pulsa X una vez para encender, pulsa X otra vez para apagar
+        boolean presionadaAhora = InputConstants.isKeyDown(88);
+        if (presionadaAhora && !teclaEstabaPresionada) {
+            xrayActivo = !xrayActivo;
+            recargarCuadricula3x3(client);
         }
+        teclaEstabaPresionada = presionadaAhora;
 
-        // 88 = Tecla X
-        boolean presionando = InputConstants.isKeyDown(88);
-
-        if (presionando != xrayActivo && cooldownRecarga == 0) {
-            xrayActivo = presionando;
-            cooldownRecarga = 10; // Evita congelamientos si pulsas teclas rápido
-            recargarSoloSecciones(client);
-        }
-
+        // Envía la coordenada Y y dimensión al launcher cada 1 segundo
         if (client.level != null) {
             contadorTicks++;
             if (contadorTicks >= 20) {
@@ -58,33 +54,32 @@ public class MiXrayClient implements ClientModInitializer {
         }
     }
 
-    private static void recargarSoloSecciones(Minecraft client) {
+    private static void recargarCuadricula3x3(Minecraft client) {
         if (client.levelRenderer == null || client.player == null) return;
 
-        // Busca únicamente el método que contiene "dirty" en su nombre (evita llamar métodos ajenos)
-        if (metodoDirty == null) {
+        if (metodoDirtyCache == null) {
             for (Method m : client.levelRenderer.getClass().getMethods()) {
                 Class<?>[] p = m.getParameterTypes();
                 if (m.getReturnType() == void.class && m.getName().toLowerCase().contains("dirty") &&
                     p.length == 3 && p[0] == int.class && p[1] == int.class && p[2] == int.class) {
-                    metodoDirty = m;
+                    metodoDirtyCache = m;
                     break;
                 }
             }
         }
 
-        if (metodoDirty == null) return;
+        if (metodoDirtyCache == null) return;
 
         int cx = client.player.getBlockX() >> 4;
         int cy = client.player.getBlockY() >> 4;
         int cz = client.player.getBlockZ() >> 4;
 
         try {
-            // Radio ligero de 2 chunks (solo 27 secciones) para 0 lag
-            for (int x = cx - 2; x <= cx + 2; x++) {
-                for (int y = cy - 2; y <= cy + 2; y++) {
-                    for (int z = cz - 2; z <= cz + 2; z++) {
-                        metodoDirty.invoke(client.levelRenderer, x, y, z);
+            // 3x3 chunks en horizontal y 3 secciones por debajo hasta 3 por arriba (cy - 3 a cy + 3)
+            for (int x = cx - 1; x <= cx + 1; x++) {
+                for (int z = cz - 1; z <= cz + 1; z++) {
+                    for (int y = cy - 3; y <= cy + 3; y++) {
+                        metodoDirtyCache.invoke(client.levelRenderer, x, y, z);
                     }
                 }
             }
