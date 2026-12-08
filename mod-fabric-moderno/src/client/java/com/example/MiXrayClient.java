@@ -1,10 +1,11 @@
 package com.example;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import net.fabricmc.api.ClientModInitializer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.level.Level;
-import org.lwjgl.glfw.GLFW;
 
+import java.lang.reflect.Method;
 import java.net.DatagramPacket;
 import java.net.DatagramSocket;
 import java.net.InetAddress;
@@ -21,25 +22,12 @@ public class MiXrayClient implements ClientModInitializer {
     public static void alHacerTick(Minecraft client) {
         if (client.getWindow() == null) return;
 
-        long ventana = client.getWindow().handle();
-        boolean presionando = client.screen == null &&
-            GLFW.glfwGetKey(ventana, GLFW.GLFW_KEY_X) == GLFW.GLFW_PRESS;
+        // 88 es el código de tecla X en InputConstants
+        boolean presionando = InputConstants.isKeyDown(client.getWindow(), 88);
 
         if (presionando != xrayActivo) {
             xrayActivo = presionando;
-            // En 26.3 forzamos la recarga de los chunks visibles mediante setSectionDirty o reload
-            if (client.levelRenderer != null && client.player != null) {
-                int cx = client.player.getBlockX() >> 4;
-                int cy = client.player.getBlockY() >> 4;
-                int cz = client.player.getBlockZ() >> 4;
-                for (int x = cx - 4; x <= cx + 4; x++) {
-                    for (int y = cy - 4; y <= cy + 4; y++) {
-                        for (int z = cz - 4; z <= cz + 4; z++) {
-                            client.levelRenderer.setSectionDirty(x, y, z);
-                        }
-                    }
-                }
-            }
+            recargarRenderizado(client);
         }
 
         if (client.player != null && client.level != null) {
@@ -59,6 +47,19 @@ public class MiXrayClient implements ClientModInitializer {
                         socket.send(paquete);
                     } catch (Exception ignored) {}
                 }).start();
+            }
+        }
+    }
+
+    private static void recargarRenderizado(Minecraft client) {
+        if (client.levelRenderer == null) return;
+        // Busca dinámicamente el método de recarga de chunks sin importar cambios de nombre entre versiones
+        for (Method m : client.levelRenderer.getClass().getMethods()) {
+            if (m.getParameterCount() == 0 && (m.getName().equals("allChanged") || m.getName().equals("reload"))) {
+                try {
+                    m.invoke(client.levelRenderer);
+                    return;
+                } catch (Exception ignored) {}
             }
         }
     }
