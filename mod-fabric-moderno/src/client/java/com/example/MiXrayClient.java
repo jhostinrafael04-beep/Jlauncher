@@ -23,7 +23,7 @@ public class MiXrayClient implements ClientModInitializer {
     public static void alHacerTick(Minecraft client) {
         if (client.getWindow() == null || client.player == null || client.level == null) return;
 
-        // Obtiene el código exacto de la tecla X en el motor SDL3 de Minecraft 26.3
+        // Obtiene el código real de la tecla X en SDL3 (Minecraft 26.3)
         if (codigoTeclaX == -1) {
             codigoTeclaX = InputConstants.getKey("key.keyboard.x").getValue();
         }
@@ -31,14 +31,19 @@ public class MiXrayClient implements ClientModInitializer {
         boolean presionadaAhora = InputConstants.isKeyDown(codigoTeclaX);
         if (presionadaAhora && !teclaEstabaPresionada) {
             xrayActivo = !xrayActivo;
+
+            // Sube el brillo del cliente sin afectar el rendimiento del mundo
+            if (client.options != null) {
+                client.options.gamma().set(xrayActivo ? 10.0 : 1.0);
+            }
+
+            // Recarga ligera solo de las secciones inmediatas (3x3x3 = 27 secciones)
             int cx = client.player.getBlockX() >> 4;
             int cy = client.player.getBlockY() >> 4;
             int cz = client.player.getBlockZ() >> 4;
-
-            // Recarga 3x3 chunks en horizontal y 3 arriba / 3 abajo
             for (int x = cx - 1; x <= cx + 1; x++) {
-                for (int z = cz - 1; z <= cz + 1; z++) {
-                    for (int y = cy - 3; y <= cy + 3; y++) {
+                for (int y = cy - 1; y <= cy + 1; y++) {
+                    for (int z = cz - 1; z <= cz + 1; z++) {
                         client.level.setSectionDirtyWithNeighbors(x, y, z);
                     }
                 }
