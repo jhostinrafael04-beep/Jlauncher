@@ -55,7 +55,7 @@ def _ejecutar_actualizacion(app, token):
 
     try:
         creationflags = subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0
-        url_api = f"https://api.github.com/{GITHUB_REPO}/releases/tags/{RELEASE_TAG}"
+        url_api = f"https://api.github.com/repos/{GITHUB_REPO}/releases/tags/{RELEASE_TAG}"
 
 
         # 1. Usa curl.exe de Windows para consultar el Release privado sin bloqueos DNS
