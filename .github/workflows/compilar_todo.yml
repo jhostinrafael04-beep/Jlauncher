@@ -35,7 +35,7 @@ jobs:
         with:
           tag_name: ultima-compilacion
           name: Ultima Compilacion (Launcher + Mods)
-          files: dist/MiLauncherMinecraft.exe
+          files: dist/JLauncher.exe
 
   compilar-mod:
     name: Compilar Mod Fabric (${{ matrix.mc }})
