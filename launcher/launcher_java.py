@@ -407,7 +407,7 @@ class MiMinecraftLauncherJava:
 
                 # 2. Solo lo instala si no existía previamente
                 if not version_a_lanzar:
-                    self.actualizar_estado(f"Instalando Minecraft {version_base}
+                    self.actualizar_estado(f"Instalando Minecraft {version_base} + Fabric...")
                     minecraft_launcher_lib.fabric.install_fabric(
                         version_base,
                         self.directorio_juego,
