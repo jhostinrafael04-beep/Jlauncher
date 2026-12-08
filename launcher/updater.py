@@ -55,10 +55,8 @@ def _ejecutar_actualizacion(app, token):
 
     try:
         creationflags = subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0
-        url_api = f"https://api.github.com/repos/{GITHUB_REPO}/releases/tags/{RELEASE_TAG}"
+        url_api = "https://" + "https://github.com" + GITHUB_REPO + "/releases/tags/" + RELEASE_TAG
 
-
-        # 1. Usa curl.exe de Windows para consultar el Release privado sin bloqueos DNS
         res_api = subprocess.run(
             [
                 "curl.exe", "-sL",
@@ -71,9 +69,12 @@ def _ejecutar_actualizacion(app, token):
             creationflags=creationflags
         )
         if res_api.returncode != 0 or not res_api.stdout.strip():
-            raise Exception(f"Error de red al consultar GitHub: {res_api.stderr}")
+            raise Exception(f"Sin respuesta de GitHub: {res_api.stderr}")
 
         datos = json.loads(res_api.stdout)
+        if "assets" not in datos:
+            raise Exception(f"Respuesta de GitHub: {datos.get('message', 'Token inválido o Release no encontrado')}")
+
         url_asset = None
         for asset in datos.get("assets", []):
             if asset["name"] == EXE_NOMBRE:
@@ -83,12 +84,11 @@ def _ejecutar_actualizacion(app, token):
         if not url_asset:
             raise Exception(f"No se encontró {EXE_NOMBRE} en el Release '{RELEASE_TAG}'.")
 
-        # 2. Descarga el nuevo .exe usando curl.exe
         app.actualizar_estado("Descargando nueva versión...")
         ruta_actual = sys.executable
         ruta_nueva = ruta_actual + ".new"
 
-        res_descarga = subprocess.run(
+        subprocess.run(
             [
                 "curl.exe", "-sL",
                 "-H", f"Authorization: Bearer {token}",
@@ -100,9 +100,13 @@ def _ejecutar_actualizacion(app, token):
             text=True,
             creationflags=creationflags
         )
-        if res_descarga.returncode != 0 or not os.path.exists(ruta_nueva):
-            raise Exception(f"Error al descargar binario: {res_descarga.stderr}")
 
+        # Verifica que el archivo descargado sea un ejecutable real (> 1 MB) antes de sobrescribir
+        if not os.path.exists(ruta_nueva) or os.path.getsize(ruta_nueva) < 1_000_000:
+            if os.path.exists(ruta_nueva):
+                os.remove(ruta_nueva)
+            raise Exception("La descarga quedó incompleta o fue rechazada por permisos del token.")
+            
         ruta_bat = os.path.join(os.path.dirname(ruta_actual), "actualizar_launcher.bat")
         with open(ruta_bat, "w", encoding="utf-8") as bat:
             bat.write(
