@@ -23,7 +23,7 @@ public class MiXrayClient implements ClientModInitializer {
         if (client.getWindow() == null) return;
 
         // 88 es el código de tecla X en InputConstants
-        boolean presionando = InputConstants.isKeyDown(client.getWindow(), 88);
+        boolean presionando = InputConstants.isKeyDown(88);
 
         if (presionando != xrayActivo) {
             xrayActivo = presionando;
