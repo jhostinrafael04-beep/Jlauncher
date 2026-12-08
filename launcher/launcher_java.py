@@ -179,8 +179,9 @@ class MiMinecraftLauncherJava:
         col_ver = ttk.Frame(marco_opciones)
         col_ver.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(0, 8))
         ttk.Label(col_ver, text="Versión:").pack(anchor=tk.W)
-        versiones_comunes = ["1.21.4", "1.21.1", "1.20.4", "1.20.1", "1.19.4", "1.18.2"]
-        self.combo_version = ttk.Combobox(col_ver, values=versiones_comunes, state="normal")
+        versiones_respaldo = ["26.4", "26.3", "26.2", "26.1", "1.21.11", "1.21.4", "1.20.1"]
+        self.combo_version = ttk.Combobox(col_ver, values=versiones_respaldo, state="normal")
+        threading.Thread(target=self.cargar_versiones_mojang, daemon=True).start()
         self.combo_version.set(self.config.get("version", "1.20.1"))
         self.combo_version.pack(fill=tk.X, pady=(2, 0))
 
@@ -387,17 +388,27 @@ class MiMinecraftLauncherJava:
             version_a_lanzar = version_base
 
             if self.usar_fabric.get():
-                self.actualizar_estado(f"Verificando Minecraft {version_base} + Fabric...")
-                minecraft_launcher_lib.fabric.install_fabric(
-                    version_base,
-                    self.directorio_juego,
-                    callback=callback
-                )
+                # 1. Comprueba si Fabric para esa versión ya está instalado
+                version_a_lanzar = None
                 versiones_instaladas = minecraft_launcher_lib.utils.get_installed_versions(self.directorio_juego)
                 for v in versiones_instaladas:
-                    if "fabric-loader" in v["id"] and v["id"].endswith(version_base):
+                    if "fabric-loader" in v["id"] and v["id"].endswith(f"-{version_base}"):
                         version_a_lanzar = v["id"]
                         break
+
+                # 2. Solo lo instala si no existía previamente
+                if not version_a_lanzar:
+                    self.actualizar_estado(f"Instalando Minecraft {version_base}
+                    minecraft_launcher_lib.fabric.install_fabric(
+                        version_base,
+                        self.directorio_juego,
+                        callback=callback
+                    )
+                    versiones_instaladas = minecraft_launcher_lib.utils.get_installed_versions(self.directorio_juego)
+                    for v in versiones_instaladas:
+                        if "fabric-loader" in v["id"] and v["id"].endswith(version_base):
+                            version_a_lanzar = v["id"]
+                            break
             else:
                 self.actualizar_estado(f"Verificando Minecraft Vanilla {version_base}...")
                 minecraft_launcher_lib.install.install_minecraft_version(
