@@ -1,6 +1,5 @@
 package com.example.mixin;
 
-import com.example.MiXrayClient;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -12,12 +11,5 @@ public class LightmapMixin {
     @Inject(method = "getLightEmission", at = @At("HEAD"), cancellable = true)
     private void iluminacionTotal(CallbackInfoReturnable<Integer> cir) {
         cir.setReturnValue(15);
-    }
-
-    @Inject(method = "isSolidRender", at = @At("HEAD"), cancellable = true)
-    private void quitarSolidezVisual(CallbackInfoReturnable<Boolean> cir) {
-        if (MiXrayClient.xrayActivo) {
-            cir.setReturnValue(false);
-        }
     }
 }
