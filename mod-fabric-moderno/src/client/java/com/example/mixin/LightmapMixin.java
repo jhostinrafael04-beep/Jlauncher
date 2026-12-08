@@ -1,15 +1,16 @@
 package com.example.mixin;
 
-import net.minecraft.client.renderer.LightTexture;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.core.Direction;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.ModifyArgs;
-import org.spongepowered.asm.mixin.injection.invoke.arg.Args;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-@Mixin(LightTexture.class)
+@Mixin(ClientLevel.class)
 public class LightmapMixin {
-    @ModifyArgs(method = "updateLightTexture", at = @At(value = "INVOKE", target = "Lcom/mojang/blaze3d/platform/NativeImage;setPixel(III)V"))
-    private void forzarBrilloMaximo(Args args) {
-        args.set(2, 0xFFFFFFFF);
+    @Inject(method = "getShade", at = @At("HEAD"), cancellable = true)
+    private void brilloUniforme(Direction direction, boolean shade, CallbackInfoReturnable<Float> cir) {
+        cir.setReturnValue(1.0F);
     }
 }
