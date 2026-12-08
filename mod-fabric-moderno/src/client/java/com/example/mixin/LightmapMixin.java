@@ -14,8 +14,8 @@ public class LightmapMixin {
         cir.setReturnValue(15);
     }
 
-    @Inject(method = "canOcclude", at = @At("HEAD"), cancellable = true)
-    private void desactivarOclusionEnXray(CallbackInfoReturnable<Boolean> cir) {
+    @Inject(method = "isSolidRender", at = @At("HEAD"), cancellable = true)
+    private void quitarSolidezVisual(CallbackInfoReturnable<Boolean> cir) {
         if (MiXrayClient.xrayActivo) {
             cir.setReturnValue(false);
         }
