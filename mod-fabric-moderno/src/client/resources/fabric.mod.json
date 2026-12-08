@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "id": "mixray",
+  "version": "${version}",
+  "name": "Mi X-Ray",
+  "description": "X-Ray independiente para Minecraft 26.3+",
+  "authors": ["JugadorLocal"],
+  "license": "MIT",
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      "com.example.MiXrayClient"
+    ]
+  },
+  "mixins": [
+    "mixray.client.mixins.json"
+  ],
+  "depends": {
+    "fabricloader": ">=0.19.5",
+    "minecraft": ">=26.1"
+  }
+}
