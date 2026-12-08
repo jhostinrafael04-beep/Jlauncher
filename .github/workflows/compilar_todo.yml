@@ -118,10 +118,10 @@ jobs:
           java-version: '25'
           distribution: 'temurin'
 
-      - name: Configurar Gradle 9.6.0
+      - name: Configurar Gradle 9.8.0
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '9.6.0'
+          gradle-version: '9.8.0'
 
       - name: Compilar Mod para Minecraft ${{ matrix.mc }}
         working-directory: ./mod-fabric-moderno
