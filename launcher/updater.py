@@ -41,7 +41,7 @@ def iniciar_actualizacion(app):
         )
         return
 
-    app.actualizar_estado("Conectando con GitHub...")
+    app.actualizar_estado("Verificando actualizaciones en GitHub...")
     threading.Thread(target=_ejecutar_actualizacion, args=(app, token), daemon=True).start()
 
 def _ejecutar_actualizacion(app, token):
@@ -66,6 +66,7 @@ def _ejecutar_actualizacion(app, token):
             ],
             capture_output=True,
             text=True,
+            timeout=20,
             creationflags=creationflags
         )
         if res_api.returncode != 0 or not res_api.stdout.strip():
@@ -76,15 +77,33 @@ def _ejecutar_actualizacion(app, token):
             raise Exception(f"Respuesta de GitHub: {datos.get('message', 'Token inválido o Release no encontrado')}")
 
         url_asset = None
+        fecha_remota = None
         for asset in datos.get("assets", []):
             if asset["name"] == EXE_NOMBRE:
                 url_asset = asset["url"]
+                fecha_remota = asset.get("updated_at", "")
                 break
 
         if not url_asset:
             raise Exception(f"No se encontró {EXE_NOMBRE} en el Release '{RELEASE_TAG}'.")
 
-        app.actualizar_estado("Descargando nueva versión...")
+        # Comprueba si ya tienes esta misma compilación instalada
+        archivo_marca = os.path.abspath(os.path.join("./mi_minecraft", "version_exe.txt"))
+        fecha_local = ""
+        if os.path.exists(archivo_marca):
+            with open(archivo_marca, "r", encoding="utf-8") as f:
+                fecha_local = f.read().strip()
+
+        if fecha_remota and fecha_remota == fecha_local:
+            app.actualizar_estado("Listo para jugar")
+            app.root.after(0, lambda: messagebox.showinfo(
+                "Launcher actualizado",
+                "Ya tienes la última versión instalada.\nNo es necesario descargar nada."
+            ))
+            return
+
+        # Descarga completa esperando hasta 60 segundos
+        app.actualizar_estado("Descargando nueva versión (espera unos segundos)...")
         ruta_actual = sys.executable
         ruta_nueva = ruta_actual + ".new"
 
@@ -98,20 +117,24 @@ def _ejecutar_actualizacion(app, token):
             ],
             capture_output=True,
             text=True,
+            timeout=60,
             creationflags=creationflags
         )
 
-        # Verifica que el archivo descargado sea un ejecutable real (> 1 MB) antes de sobrescribir
-        if not os.path.exists(ruta_nueva) or os.path.getsize(ruta_nueva) < 1_000_000:
+        # Verifica que el ejecutable completo pese más de 5 MB antes de reemplazar
+        if not os.path.exists(ruta_nueva) or os.path.getsize(ruta_nueva) < 5_000_000:
             if os.path.exists(ruta_nueva):
                 os.remove(ruta_nueva)
-            raise Exception("La descarga quedó incompleta o fue rechazada por permisos del token.")
-            
+            raise Exception("La descarga no se completó correctamente.")
+
+        with open(archivo_marca, "w", encoding="utf-8") as f:
+            f.write(fecha_remota)
+
         ruta_bat = os.path.join(os.path.dirname(ruta_actual), "actualizar_launcher.bat")
         with open(ruta_bat, "w", encoding="utf-8") as bat:
             bat.write(
                 f'@echo off\n'
-                f'timeout /t 2 /nobreak >nul\n'
+                f'timeout /t 4 /nobreak >nul\n'
                 f'move /y "{ruta_nueva}" "{ruta_actual}"\n'
                 f'start "" "{ruta_actual}"\n'
                 f'del "%~f0"\n'
