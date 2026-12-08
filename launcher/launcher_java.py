@@ -445,8 +445,27 @@ class MiMinecraftLauncherJava:
             self.actualizar_estado("Juego en ejecución")
             self.root.after(0, lambda: self.boton_jugar.config(state=tk.NORMAL))
 
+            import time
+            inicio = time.time()
             creationflags = subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0
-            subprocess.run(comando, creationflags=creationflags)
+            resultado = subprocess.run(
+                comando,
+                creationflags=creationflags,
+                capture_output=True,
+                text=True
+            )
+            duracion = time.time() - inicio
+
+            if duracion < 4:
+                ruta_log = os.path.join(self.directorio_juego, "ultimo_log_java.txt")
+                with open(ruta_log, "w", encoding="utf-8") as f:
+                    f.write("COMANDO EJECUTADO:\n" + " ".join(comando) + "\n\n")
+                    f.write("SALIDA:\n" + resultado.stdout + "\n\n")
+                    f.write("ERRORES:\n" + resultado.stderr)
+                self.root.after(0, lambda: messagebox.showerror(
+                    "Minecraft se cerró rápido",
+                    f"El juego se cerró en {duracion:.1f}s.\nRevisa el archivo:\n{ruta_log}"
+                ))
             self.actualizar_estado("Listo para jugar")
 
         except Exception as e:
