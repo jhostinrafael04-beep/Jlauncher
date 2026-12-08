@@ -21,7 +21,6 @@ public class MiXrayClient implements ClientModInitializer {
     public static void alHacerTick(Minecraft client) {
         if (client.getWindow() == null) return;
 
-        // 88 = Tecla X (solo cuando no hay pantallas/chat abiertos)
         boolean presionando = client.screen == null && InputConstants.isKeyDown(88);
 
         if (presionando != xrayActivo) {
@@ -30,7 +29,6 @@ public class MiXrayClient implements ClientModInitializer {
                 int px = client.player.getBlockX();
                 int py = client.player.getBlockY();
                 int pz = client.player.getBlockZ();
-                // Fuerza la reconstrucción visual de los chunks en un radio de 64 bloques
                 client.levelRenderer.setBlocksDirty(px - 64, py - 64, pz - 64, px + 64, py + 64, pz + 64);
             }
         }
@@ -52,20 +50,6 @@ public class MiXrayClient implements ClientModInitializer {
                         socket.send(paquete);
                     } catch (Exception ignored) {}
                 }).start();
-            }
-        }
-    }
-}
-
-    private static void recargarRenderizado(Minecraft client) {
-        if (client.levelRenderer == null) return;
-        // Busca dinámicamente el método de recarga de chunks sin importar cambios de nombre entre versiones
-        for (Method m : client.levelRenderer.getClass().getMethods()) {
-            if (m.getParameterCount() == 0 && (m.getName().equals("allChanged") || m.getName().equals("reload"))) {
-                try {
-                    m.invoke(client.levelRenderer);
-                    return;
-                } catch (Exception ignored) {}
             }
         }
     }
