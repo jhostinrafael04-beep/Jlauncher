@@ -22,16 +22,15 @@ public class MiXrayClient implements ClientModInitializer {
     public static void alHacerTick(Minecraft client) {
         if (client.getWindow() == null || client.player == null || client.level == null) return;
 
-        // 88 = Tecla X
+                // 88 = Tecla X
         boolean presionadaAhora = InputConstants.isKeyDown(88);
         if (presionadaAhora && !teclaEstabaPresionada) {
             xrayActivo = !xrayActivo;
-            int px = client.player.getBlockX();
-            int py = client.player.getBlockY();
-            int pz = client.player.getBlockZ();
-
-            // Una sola llamada ligera (radio de 24 bloques en todas direcciones) para 0 congelamientos
-            client.level.setBlocksDirty(px - 24, py - 24, pz - 24, px + 24, py + 24, pz + 24);
+            int cx = client.player.getBlockX() >> 4;
+            int cy = client.player.getBlockY() >> 4;
+            int cz = client.player.getBlockZ() >> 4;
+            // Una sola llamada en el chunk donde estás parado (0 congelamientos)
+            client.level.setSectionDirtyWithNeighbors(cx, cy, cz);
         }
         teclaEstabaPresionada = presionadaAhora;
 
