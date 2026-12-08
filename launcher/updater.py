@@ -3,10 +3,8 @@ import os
 import subprocess
 import sys
 import threading
-import urllib.request
 from tkinter import messagebox
 
-# Llave de identidad y configuración del repositorio privado
 APP_LLAVE = "JLAUNCHER-PRO-KEY-2026"
 GITHUB_REPO = "jhostinrafael04-beep/Jlauncher"
 RELEASE_TAG = "ultima-compilacion"
@@ -43,7 +41,7 @@ def iniciar_actualizacion(app):
         )
         return
 
-    app.actualizar_estado("Conectando con repositorio privado...")
+    app.actualizar_estado("Conectando con GitHub...")
     threading.Thread(target=_ejecutar_actualizacion, args=(app, token), daemon=True).start()
 
 def _ejecutar_actualizacion(app, token):
@@ -56,18 +54,25 @@ def _ejecutar_actualizacion(app, token):
         return
 
     try:
+        creationflags = subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0
         url_api = f"https://github.com{GITHUB_REPO}/releases/tags/{RELEASE_TAG}"
-        req_api = urllib.request.Request(
-            url_api,
-            headers={
-                "User-Agent": APP_LLAVE,
-                "Authorization": f"Bearer {token}",
-                "Accept": "application/vnd.github+json"
-            }
-        )
-        with urllib.request.urlopen(req_api, timeout=15) as resp:
-            datos = json.loads(resp.read().decode("utf-8"))
 
+        # 1. Usa curl.exe de Windows para consultar el Release privado sin bloqueos DNS
+        res_api = subprocess.run(
+            [
+                "curl.exe", "-sL",
+                "-H", f"Authorization: Bearer {token}",
+                "-H", "Accept: application/vnd.github+json",
+                url_api
+            ],
+            capture_output=True,
+            text=True,
+            creationflags=creationflags
+        )
+        if res_api.returncode != 0 or not res_api.stdout.strip():
+            raise Exception(f"Error de red al consultar GitHub: {res_api.stderr}")
+
+        datos = json.loads(res_api.stdout)
         url_asset = None
         for asset in datos.get("assets", []):
             if asset["name"] == EXE_NOMBRE:
@@ -77,20 +82,25 @@ def _ejecutar_actualizacion(app, token):
         if not url_asset:
             raise Exception(f"No se encontró {EXE_NOMBRE} en el Release '{RELEASE_TAG}'.")
 
-        app.actualizar_estado("Descargando actualización privada...")
+        # 2. Descarga el nuevo .exe usando curl.exe
+        app.actualizar_estado("Descargando nueva versión...")
         ruta_actual = sys.executable
         ruta_nueva = ruta_actual + ".new"
 
-        req_descarga = urllib.request.Request(
-            url_asset,
-            headers={
-                "User-Agent": APP_LLAVE,
-                "Authorization": f"Bearer {token}",
-                "Accept": "application/octet-stream"
-            }
+        res_descarga = subprocess.run(
+            [
+                "curl.exe", "-sL",
+                "-H", f"Authorization: Bearer {token}",
+                "-H", "Accept: application/octet-stream",
+                "-o", ruta_nueva,
+                url_asset
+            ],
+            capture_output=True,
+            text=True,
+            creationflags=creationflags
         )
-        with urllib.request.urlopen(req_descarga, timeout=25) as resp, open(ruta_nueva, "wb") as salida:
-            salida.write(resp.read())
+        if res_descarga.returncode != 0 or not os.path.exists(ruta_nueva):
+            raise Exception(f"Error al descargar binario: {res_descarga.stderr}")
 
         ruta_bat = os.path.join(os.path.dirname(ruta_actual), "actualizar_launcher.bat")
         with open(ruta_bat, "w", encoding="utf-8") as bat:
@@ -102,12 +112,12 @@ def _ejecutar_actualizacion(app, token):
                 f'del "%~f0"\n'
             )
 
-        subprocess.Popen(["cmd", "/c", ruta_bat], creationflags=subprocess.CREATE_NO_WINDOW)
+        subprocess.Popen(["cmd", "/c", ruta_bat], creationflags=creationflags)
         app.root.after(0, app.root.destroy)
 
     except Exception as e:
         app.root.after(0, lambda: messagebox.showerror(
             "Error al actualizar",
-            f"No se pudo actualizar desde el repositorio privado:\n{e}"
+            f"No se pudo actualizar:\n{e}"
         ))
         app.actualizar_estado("Listo para jugar")
