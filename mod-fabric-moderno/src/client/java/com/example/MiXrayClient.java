@@ -3,6 +3,8 @@ package com.example;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.fabricmc.api.ClientModInitializer;
 import net.minecraft.client.Minecraft;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.level.Level;
 
 import java.net.DatagramPacket;
@@ -26,11 +28,18 @@ public class MiXrayClient implements ClientModInitializer {
             codigoTeclaX = InputConstants.getKey("key.keyboard.x").getValue();
         }
 
-                // Solo activo mientras mantienes presionada la tecla X
+        // Solo activo mientras mantienes presionada la tecla X
         boolean presionando = InputConstants.isKeyDown(codigoTeclaX);
 
         if (presionando != xrayActivo) {
             xrayActivo = presionando;
+
+            if (xrayActivo) {
+                // Activa visión nocturna visual en el cliente para ver los minerales claros
+                client.player.addEffect(new MobEffectInstance(MobEffects.NIGHT_VISION, 999999, 0, false, false));
+            } else {
+                client.player.removeEffect(MobEffects.NIGHT_VISION);
+            }
 
             int cx = client.player.getBlockX() >> 4;
             int cy = client.player.getBlockY() >> 4;
