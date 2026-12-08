@@ -8,7 +8,7 @@ from tkinter import messagebox
 
 # Llave de identidad y configuración del repositorio
 APP_LLAVE = "JLAUNCHER-PRO-KEY-2026"
-GITHUB_REPO = "TU_USUARIO/Jlauncher"
+GITHUB_REPO = "jhostinrafael04-beep/Jlauncher"
 RELEASE_TAG = "ultima-compilacion"
 EXE_NOMBRE = "MiLauncherMinecraft.exe"
 
