@@ -63,7 +63,7 @@ def _ejecutar_actualizacion(app, token):
                 "curl.exe", "-sL",
                 "-H", f"Authorization: Bearer {token}",
                 "-H", "Accept: application/vnd.github+json",
-                url_api
+                url_api = f"https://github.com/{GITHUB_REPO}/releases/tags/{RELEASE_TAG}"
             ],
             capture_output=True,
             text=True,
