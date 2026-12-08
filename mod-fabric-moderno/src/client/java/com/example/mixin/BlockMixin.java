@@ -4,18 +4,22 @@ import com.example.MiXrayClient;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.BlockState;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-@Mixin(Block.class)
-public class BlockMixin {
+@Mixin(BlockBehaviour.BlockStateBase.class)
+public abstract class BlockMixin {
+    @Shadow public abstract Block getBlock();
+
     @Inject(method = "shouldRenderFace", at = @At("HEAD"), cancellable = true)
-    private static void filtrarMinerales(BlockState state, BlockState neighborState, Direction side, CallbackInfoReturnable<Boolean> cir) {
+    private void filtrarMinerales(BlockState neighborState, Direction side, CallbackInfoReturnable<Boolean> cir) {
         if (MiXrayClient.xrayActivo) {
-            Block b = state.getBlock();
+            Block b = this.getBlock();
             boolean esObjetivo =
                 b == Blocks.DIAMOND_ORE || b == Blocks.DEEPSLATE_DIAMOND_ORE ||
                 b == Blocks.IRON_ORE || b == Blocks.DEEPSLATE_IRON_ORE ||
