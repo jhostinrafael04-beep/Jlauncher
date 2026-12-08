@@ -10,7 +10,7 @@ from tkinter import messagebox
 APP_LLAVE = "JLAUNCHER-PRO-KEY-2026"
 GITHUB_REPO = "jhostinrafael04-beep/Jlauncher"
 RELEASE_TAG = "ultima-compilacion"
-EXE_NOMBRE = "MiLauncherMinecraft.exe"
+EXE_NOMBRE = "jlauncher.exe"
 
 
 def verificar_llave():
