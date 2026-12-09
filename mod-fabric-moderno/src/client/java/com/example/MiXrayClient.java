@@ -12,6 +12,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
 
 import java.net.DatagramPacket;
 import java.net.DatagramSocket;
@@ -70,6 +71,12 @@ public class MiXrayClient implements ClientModInitializer {
 
         BLOQUES_OBJETIVO.put(Blocks.NETHER_QUARTZ_ORE, "Cuarzo");
 
+        BLOQUES_OBJETIVO.put(Blocks.RAW_IRON_BLOCK, "Bloques Crudos");
+        BLOQUES_OBJETIVO.put(Blocks.RAW_COPPER_BLOCK, "Bloques Crudos");
+
+        BLOQUES_OBJETIVO.put(Blocks.SPAWNER, "Spawners");
+        BLOQUES_OBJETIVO.put(Blocks.OBSIDIAN, "Obsidiana");
+
         BLOQUES_OBJETIVO.put(Blocks.CHEST, "Cofres / Barriles");
         BLOQUES_OBJETIVO.put(Blocks.TRAPPED_CHEST, "Cofres / Barriles");
         BLOQUES_OBJETIVO.put(Blocks.BARREL, "Cofres / Barriles");
@@ -77,6 +84,30 @@ public class MiXrayClient implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
+    }
+
+    private static boolean noOcluye(Level level, BlockPos.MutableBlockPos p, int x, int y, int z) {
+        p.set(x, y, z);
+        BlockState st = level.getBlockState(p);
+        return st.isAir() || !st.canOcclude();
+    }
+
+    private static boolean esExpuesto(Level level, BlockPos.MutableBlockPos p, int x, int y, int z) {
+        return noOcluye(level, p, x + 1, y, z) || noOcluye(level, p, x - 1, y, z)
+            || noOcluye(level, p, x, y + 1, z) || noOcluye(level, p, x, y - 1, z)
+            || noOcluye(level, p, x, y, z + 1) || noOcluye(level, p, x, y, z - 1);
+    }
+
+    private static void agregarSinDuplicarVeta(List<int[]> destino, int[] candidato, int limite) {
+        if (destino.size() >= limite) return;
+        for (int[] v : destino) {
+            if (Math.abs(candidato[0] - v[0]) <= 3 &&
+                Math.abs(candidato[1] - v[1]) <= 3 &&
+                Math.abs(candidato[2] - v[2]) <= 3) {
+                return;
+            }
+        }
+        destino.add(candidato);
     }
 
     public static void alHacerTick(Minecraft client) {
@@ -89,7 +120,6 @@ public class MiXrayClient implements ClientModInitializer {
             codigoTeclaX = InputConstants.getKey("key.keyboard.x").getValue();
         }
 
-        // Solo activo mientras mantienes presionada la tecla X
         boolean presionando = InputConstants.isKeyDown(codigoTeclaX);
 
         if (presionando != xrayActivo) {
@@ -120,7 +150,6 @@ public class MiXrayClient implements ClientModInitializer {
         boolean cambioBloque = (xActual != ultimoX || yActual != ultimoY || zActual != ultimoZ);
 
         contadorTicks++;
-        // Escanea y envía si te moviste (máx cada 0.5s) o cada 1s si estás quieto
         if ((cambioBloque && contadorTicks >= 10) || contadorTicks >= 20) {
             contadorTicks = 0;
             ultimoX = xActual;
@@ -147,9 +176,9 @@ public class MiXrayClient implements ClientModInitializer {
                 }
             } catch (Exception ignored) {}
 
-            // Escaneo rápido en memoria de bloques reales alrededor del jugador
             Map<String, List<int[]>> encontrados = new HashMap<>();
             BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
+            BlockPos.MutableBlockPos checkPos = new BlockPos.MutableBlockPos();
 
             int yMin = Math.max(-64, yActual - RADIO_Y);
             int yMax = Math.min(320, yActual + RADIO_Y);
@@ -158,13 +187,16 @@ public class MiXrayClient implements ClientModInitializer {
                 int distY = dy - yActual;
                 for (int dx = -RADIO_XZ; dx <= RADIO_XZ; dx++) {
                     for (int dz = -RADIO_XZ; dz <= RADIO_XZ; dz++) {
-                        pos.set(xActual + dx, dy, zActual + dz);
+                        int bx = xActual + dx;
+                        int bz = zActual + dz;
+                        pos.set(bx, dy, bz);
                         Block b = client.level.getBlockState(pos).getBlock();
                         String categoria = BLOQUES_OBJETIVO.get(b);
                         if (categoria != null) {
                             int distSq = dx * dx + distY * distY + dz * dz;
+                            int exp = esExpuesto(client.level, checkPos, bx, dy, bz) ? 1 : 0;
                             encontrados.computeIfAbsent(categoria, k -> new ArrayList<>())
-                                    .add(new int[]{xActual + dx, dy, zActual + dz, distSq});
+                                    .add(new int[]{bx, dy, bz, distSq, exp});
                         }
                     }
                 }
@@ -178,30 +210,28 @@ public class MiXrayClient implements ClientModInitializer {
                 List<int[]> lista = entry.getValue();
                 lista.sort(Comparator.comparingInt(a -> a[3]));
 
-                // Agrupa por veta (omite bloques a <=3 bloques de una veta ya incluida)
-                List<int[]> vetas = new ArrayList<>();
+                List<int[]> vetasExp = new ArrayList<>();
+                List<int[]> vetasOcu = new ArrayList<>();
+
                 for (int[] bloque : lista) {
-                    boolean mismaVeta = false;
-                    for (int[] v : vetas) {
-                        if (Math.abs(bloque[0] - v[0]) <= 3 &&
-                            Math.abs(bloque[1] - v[1]) <= 3 &&
-                            Math.abs(bloque[2] - v[2]) <= 3) {
-                            mismaVeta = true;
-                            break;
-                        }
+                    if (bloque[4] == 1) {
+                        agregarSinDuplicarVeta(vetasExp, bloque, 5);
+                    } else {
+                        agregarSinDuplicarVeta(vetasOcu, bloque, 4);
                     }
-                    if (!mismaVeta) {
-                        vetas.add(bloque);
-                        if (vetas.size() >= 5) break;
-                    }
+                    if (vetasExp.size() >= 5 && vetasOcu.size() >= 4) break;
                 }
 
-                if (!vetas.isEmpty()) {
+                List<int[]> combinadas = new ArrayList<>(vetasExp);
+                combinadas.addAll(vetasOcu);
+
+                if (!combinadas.isEmpty()) {
                     sb.append("\nORE|").append(entry.getKey()).append("|");
-                    for (int i = 0; i < vetas.size(); i++) {
-                        int[] v = vetas.get(i);
+                    for (int i = 0; i < combinadas.size(); i++) {
+                        int[] v = combinadas.get(i);
                         if (i > 0) sb.append(";");
-                        sb.append(v[0]).append(",").append(v[1]).append(",").append(v[2]);
+                        sb.append(v[0]).append(",").append(v[1]).append(",").append(v[2])
+                          .append(",").append(v[4] == 1 ? "E" : "H");
                     }
                 }
             }
