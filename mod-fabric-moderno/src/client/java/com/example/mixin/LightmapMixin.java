@@ -1,8 +1,19 @@
 package com.example.mixin;
 
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.OptionInstance;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-@Mixin(Minecraft.class)
-public class LightmapMixin {
+@Mixin(OptionInstance.class)
+public class LightmapMixin<T> {
+    @Inject(method = "get", at = @At("HEAD"), cancellable = true)
+    private void brilloMaximoSiempre(CallbackInfoReturnable<T> cir) {
+        Minecraft client = Minecraft.getInstance();
+        if (client != null && client.options != null && (Object) this == client.options.gamma()) {
+            cir.setReturnValue((T) Double.valueOf(15.0));
+        }
+    }
 }
