@@ -7,9 +7,20 @@ import urllib.request
 from tkinter import messagebox
 
 APP_LLAVE = "JLAUNCHER-PRO-KEY-2026"
-GITHUB_REPO = "jhostinrafael04-beep/Jlauncher"
-RELEASE_TAG = "ultima-compilacion"
-EXE_NOMBRE = "JLauncher.exe"
+
+try:
+    import edicion
+    EDICION = getattr(edicion, "EDICION", "PRIVADA")
+    GITHUB_REPO = getattr(edicion, "GITHUB_REPO", "jhostinrafael04-beep/Jlauncher")
+    RELEASE_TAG = getattr(edicion, "RELEASE_TAG", "ultima-compilacion")
+    EXE_NOMBRE = getattr(edicion, "EXE_NOMBRE", "JLauncher.exe")
+    TITULO = getattr(edicion, "TITULO", "JLauncher Pro - Minecraft Java")
+except ImportError:
+    EDICION = "PRIVADA"
+    GITHUB_REPO = "jhostinrafael04-beep/Jlauncher"
+    RELEASE_TAG = "ultima-compilacion"
+    EXE_NOMBRE = "JLauncher.exe"
+    TITULO = "JLauncher Pro - Minecraft Java"
 
 try:
     import secret_key
@@ -71,7 +82,7 @@ def _ejecutar_actualizacion(app, token):
     if not getattr(sys, "frozen", False):
         app.root.after(0, lambda: messagebox.showinfo(
             "Modo desarrollo",
-            "La actualización automática funciona dentro de JLauncher.exe."
+            f"La actualización automática funciona dentro de {EXE_NOMBRE}."
         ))
         app.actualizar_estado("Listo para jugar")
         return
@@ -114,7 +125,7 @@ def _ejecutar_actualizacion(app, token):
 
         dir_juego = _directorio_juego()
         os.makedirs(dir_juego, exist_ok=True)
-        archivo_marca = os.path.join(dir_juego, "ultima_version_exe.txt")
+        archivo_marca = os.path.join(dir_juego, f"ultima_version_{EDICION.lower()}.txt")
 
         fecha_local = ""
         if os.path.exists(archivo_marca):
@@ -148,7 +159,6 @@ def _ejecutar_actualizacion(app, token):
             creationflags=creationflags
         )
 
-        # Verifica que pese > 5 MB y tenga cabecera real de ejecutable Windows ("MZ")
         es_valido = False
         if os.path.exists(ruta_nueva) and os.path.getsize(ruta_nueva) > 5_000_000:
             with open(ruta_nueva, "rb") as f:
