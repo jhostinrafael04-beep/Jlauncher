@@ -1,9 +1,12 @@
 import json
 import math
 import os
+import re
+import shutil
 import socket
 import subprocess
 import threading
+import urllib.request
 import uuid
 import tkinter as tk
 from tkinter import ttk, messagebox
@@ -104,16 +107,36 @@ MINERALES_RADAR = [
     "Carbón",
     "Esmeralda",
     "Cuarzo",
+    "Bloques Crudos",
+    "Spawners",
+    "Obsidiana",
     "Cofres / Barriles",
     "Todos"
 ]
+
+MINERALES_POR_DIMENSION = {
+    "Overworld": {
+        "Diamante", "Hierro", "Oro", "Cobre", "Redstone", "Lapislázuli",
+        "Carbón", "Esmeralda", "Bloques Crudos", "Spawners", "Obsidiana",
+        "Cofres / Barriles", "Todos"
+    },
+    "Nether": {
+        "Escombros (Netherite)", "Oro", "Cuarzo", "Obsidiana",
+        "Spawners", "Cofres / Barriles", "Todos"
+    },
+    "End": {
+        "Obsidiana", "Cofres / Barriles", "Todos"
+    }
+}
+
+SEEDCRACKERX_API = "https://api.github.com/repos/19MisterX98/SeedcrackerX/releases?per_page=20"
 
 
 class MiMinecraftLauncherJava:
     def __init__(self, root):
         self.root = root
         self.root.title("Mi Launcher - Minecraft Java")
-        self.root.geometry("515x525")
+        self.root.geometry("515x555")
         self.root.resizable(False, False)
 
         import sys
@@ -129,9 +152,19 @@ class MiMinecraftLauncherJava:
 
         self.sock_udp = None
         self.ultima_pos = None          # (px, py, pz, dim_raw, bioma)
-        self.minerales_en_vivo = {}     # {"Diamante": [(x, y, z), ...], ...}
+        self.minerales_en_vivo = {}     # {"Diamante": [(x, y, z, exp), ...], ...}
+        self.ultima_dimension = None
+        self.preferencia_mineral_dim = {
+            "Overworld": "Diamante",
+            "Nether": "Escombros (Netherite)",
+            "End": "Obsidiana"
+        }
 
         self.config = self.cargar_config()
+        pref_inicial = self.config.get("mineral_radar", "Diamante")
+        if pref_inicial in MINERALES_POR_DIMENSION["Overworld"]:
+            self.preferencia_mineral_dim["Overworld"] = pref_inicial
+
         self.crear_interfaz()
         self.reiniciar_receptor_udp()
 
@@ -148,7 +181,9 @@ class MiMinecraftLauncherJava:
             "ram": "2G",
             "usar_fabric": True,
             "puerto": "25599",
-            "mineral_radar": "Diamante"
+            "mineral_radar": "Diamante",
+            "solo_capa": False,
+            "anti_xray": False
         }
 
     def guardar_config(self):
@@ -158,7 +193,9 @@ class MiMinecraftLauncherJava:
             "ram": self.combo_ram.get().strip(),
             "usar_fabric": self.usar_fabric.get(),
             "puerto": self.entrada_puerto.get().strip(),
-            "mineral_radar": self.combo_mineral_radar.get()
+            "mineral_radar": self.combo_mineral_radar.get(),
+            "solo_capa": self.var_solo_capa.get(),
+            "anti_xray": self.var_anti_xray.get()
         }
         with open(self.archivo_config, "w", encoding="utf-8") as f:
             json.dump(datos, f, indent=4)
@@ -234,23 +271,30 @@ class MiMinecraftLauncherJava:
         self.usar_fabric = tk.BooleanVar(value=self.config.get("usar_fabric", True))
         ttk.Checkbutton(
             tab_jugar,
-            text="Usar Fabric (necesario para activar tu mod X-Ray)",
+            text="Usar Fabric (necesario para activar tus mods)",
             variable=self.usar_fabric
-        ).pack(anchor=tk.W, pady=(5, 15))
+        ).pack(anchor=tk.W, pady=(5, 12))
 
         self.etiqueta_estado = ttk.Label(tab_jugar, text="Listo para jugar", foreground="gray")
         self.etiqueta_estado.pack(anchor=tk.W)
 
         self.barra_progreso = ttk.Progressbar(tab_jugar, orient=tk.HORIZONTAL, mode="determinate")
-        self.barra_progreso.pack(fill=tk.X, pady=(5, 15))
+        self.barra_progreso.pack(fill=tk.X, pady=(5, 12))
 
         marco_botones = ttk.Frame(tab_jugar)
-        marco_botones.pack(fill=tk.X)
+        marco_botones.pack(fill=tk.X, pady=(0, 8))
 
         self.boton_jugar = ttk.Button(marco_botones, text="JUGAR", command=self.iniciar_proceso_juego)
         self.boton_jugar.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(0, 5))
 
-        ttk.Button(marco_botones, text="Abrir carpeta Mods", command=self.abrir_carpeta_mods).pack(side=tk.RIGHT)
+        ttk.Button(marco_botones, text="Carpeta Mods (versión)", command=self.abrir_carpeta_mods).pack(side=tk.RIGHT)
+
+        self.boton_seedcracker = ttk.Button(
+            tab_jugar,
+            text="Buscar SeedCrackerX oficial para esta versión",
+            command=self.iniciar_busqueda_seedcrackerx
+        )
+        self.boton_seedcracker.pack(fill=tk.X)
 
         # --- PESTAÑA 2: CALCULADORA DE MINERALES ---
         ttk.Label(tab_calc, text="1. Consultar altura por mineral:", font=("Segoe UI", 10, "bold")).pack(anchor=tk.W)
@@ -306,25 +350,33 @@ class MiMinecraftLauncherJava:
         ).pack(side=tk.LEFT)
 
         # --- PESTAÑA 3: RADAR EN VIVO (UN JUGADOR Y SERVIDORES) ---
-        ttk.Label(tab_radar, text="Radar de Minerales Reales (Radio ±18 bloques)", font=("Segoe UI", 10, "bold")).pack(anchor=tk.W, pady=(0, 8))
+        ttk.Label(tab_radar, text="Radar en Vivo (Radio ±18 bloques | Auto-dimensión)", font=("Segoe UI", 10, "bold")).pack(anchor=tk.W, pady=(0, 8))
 
         fila_filtros = ttk.Frame(tab_radar)
-        fila_filtros.pack(fill=tk.X, pady=(0, 8))
+        fila_filtros.pack(fill=tk.X, pady=(0, 6))
         ttk.Label(fila_filtros, text="Rastrear:").pack(side=tk.LEFT)
 
         self.combo_mineral_radar = ttk.Combobox(fila_filtros, values=MINERALES_RADAR, state="readonly", width=22)
         mineral_guardado = self.config.get("mineral_radar", "Diamante")
         self.combo_mineral_radar.set(mineral_guardado if mineral_guardado in MINERALES_RADAR else "Diamante")
         self.combo_mineral_radar.pack(side=tk.LEFT, padx=(6, 12))
-        self.combo_mineral_radar.bind("<<ComboboxSelected>>", lambda e: self.actualizar_radar())
+        self.combo_mineral_radar.bind("<<ComboboxSelected>>", self.al_cambiar_mineral_radar)
 
-        self.var_solo_capa = tk.BooleanVar(value=False)
+        self.var_solo_capa = tk.BooleanVar(value=self.config.get("solo_capa", False))
         ttk.Checkbutton(
             fila_filtros,
-            text="Solo cerca de mi Y (±6)",
+            text="Solo mi Y (±6)",
             variable=self.var_solo_capa,
             command=self.actualizar_radar
         ).pack(side=tk.LEFT)
+
+        self.var_anti_xray = tk.BooleanVar(value=self.config.get("anti_xray", False))
+        ttk.Checkbutton(
+            tab_radar,
+            text="Modo Anti-Xray (mostrar solo vetas expuestas en cuevas)",
+            variable=self.var_anti_xray,
+            command=self.actualizar_radar
+        ).pack(anchor=tk.W, pady=(0, 6))
 
         self.lbl_pos_radar = ttk.Label(
             tab_radar,
@@ -338,12 +390,17 @@ class MiMinecraftLauncherJava:
 
         self.lbl_resultado_radar = ttk.Label(
             tab_radar,
-            text="Entra a un mundo o servidor para detectar minerales reales cercanos.",
+            text="Entra a un mundo o servidor para detectar minerales, spawners u obsidiana reales.",
             wraplength=465,
             justify=tk.LEFT,
             font=("Consolas", 9)
         )
         self.lbl_resultado_radar.pack(fill=tk.BOTH, expand=True, pady=(6, 0))
+
+    def al_cambiar_mineral_radar(self, event=None):
+        if self.ultima_dimension:
+            self.preferencia_mineral_dim[self.ultima_dimension] = self.combo_mineral_radar.get()
+        self.actualizar_radar()
 
     def mostrar_info_mineral(self, event=None):
         nombre = self.combo_mineral.get()
@@ -414,10 +471,9 @@ class MiMinecraftLauncherJava:
     def escuchar_coordenadas(self):
         while self.var_sync.get() and self.sock_udp:
             try:
-                datos, _ = self.sock_udp.recvfrom(8192)
+                datos, _ = self.sock_udp.recvfrom(16384)
                 mensaje = datos.decode("utf-8").strip()
 
-                # Formato en vivo con escaneo real: POS|x|y|z|dim|bioma + líneas ORE|cat|x,y,z;...
                 if mensaje.startswith("POS|"):
                     lineas = mensaje.splitlines()
                     cabecera = lineas[0].split("|")
@@ -438,8 +494,9 @@ class MiMinecraftLauncherJava:
                                     coords = []
                                     for item in partes_ore[2].split(";"):
                                         xyz = item.split(",")
-                                        if len(xyz) == 3:
-                                            coords.append((int(xyz[0]), int(xyz[1]), int(xyz[2])))
+                                        if len(xyz) >= 3:
+                                            expuesto = (len(xyz) >= 4 and xyz[3] == "E")
+                                            coords.append((int(xyz[0]), int(xyz[1]), int(xyz[2]), expuesto))
                                     if coords:
                                         minerales_scan[cat] = coords
 
@@ -450,7 +507,6 @@ class MiMinecraftLauncherJava:
                             self.actualizar_radar_en_vivo(x, y, z, dr, b, ms)
                         )
 
-                # Compatibilidad con formato antiguo: Y|Dim
                 elif "|" in mensaje:
                     y_str, dim_raw = mensaje.split("|", 1)
                     dim_calc = "Nether" if "nether" in dim_raw.lower() else "Overworld"
@@ -467,11 +523,38 @@ class MiMinecraftLauncherJava:
         self.combo_dim.set(dim)
         self.calcular_por_altura()
 
+    @staticmethod
+    def _normalizar_dimension(dim_raw):
+        d = dim_raw.lower()
+        if "nether" in d:
+            return "Nether"
+        if "end" in d:
+            return "End"
+        return "Overworld"
+
     def actualizar_radar_en_vivo(self, px, py, pz, dim_raw, bioma, minerales_scan):
+        dim_actual = self._normalizar_dimension(dim_raw)
+
+        # Cambio automático de mineral al cambiar de dimensión
+        if dim_actual != self.ultima_dimension:
+            if self.ultima_dimension is not None:
+                self.preferencia_mineral_dim[self.ultima_dimension] = self.combo_mineral_radar.get()
+
+            mineral_actual = self.combo_mineral_radar.get()
+            validos = MINERALES_POR_DIMENSION.get(dim_actual, set(MINERALES_RADAR))
+
+            if self.ultima_dimension is not None or mineral_actual not in validos:
+                nuevo_mineral = self.preferencia_mineral_dim.get(dim_actual)
+                if nuevo_mineral not in validos:
+                    nuevo_mineral = "Escombros (Netherite)" if dim_actual == "Nether" else ("Obsidiana" if dim_actual == "End" else "Diamante")
+                self.combo_mineral_radar.set(nuevo_mineral)
+
+            self.ultima_dimension = dim_actual
+
         self.ultima_pos = (px, py, pz, dim_raw, bioma)
         self.minerales_en_vivo = minerales_scan
         self.lbl_pos_radar.config(
-            text=f"Posición: X:{px} Y:{py} Z:{pz} | {dim_raw} | {bioma}",
+            text=f"Posición ({dim_actual}): X:{px} Y:{py} Z:{pz} | {bioma}",
             foreground="#1a4d2e"
         )
         self.actualizar_radar()
@@ -502,45 +585,220 @@ class MiMinecraftLauncherJava:
         px, py, pz, _, _ = self.ultima_pos
         filtro = self.combo_mineral_radar.get()
         solo_capa = self.var_solo_capa.get()
+        solo_expuestos = self.var_anti_xray.get()
 
         candidatos = []
         if filtro == "Todos":
             for cat, coords in self.minerales_en_vivo.items():
-                for vx, vy, vz in coords:
+                for vx, vy, vz, exp in coords:
                     if solo_capa and abs(vy - py) > 6:
                         continue
+                    if solo_expuestos and not exp:
+                        continue
                     dist = round(math.dist((px, py, pz), (vx, vy, vz)), 1)
-                    candidatos.append((dist, cat, vx, vy, vz))
+                    candidatos.append((dist, cat, vx, vy, vz, exp))
         else:
-            for vx, vy, vz in self.minerales_en_vivo.get(filtro, []):
+            for vx, vy, vz, exp in self.minerales_en_vivo.get(filtro, []):
                 if solo_capa and abs(vy - py) > 6:
                     continue
+                if solo_expuestos and not exp:
+                    continue
                 dist = round(math.dist((px, py, pz), (vx, vy, vz)), 1)
-                candidatos.append((dist, filtro, vx, vy, vz))
+                candidatos.append((dist, filtro, vx, vy, vz, exp))
 
         candidatos.sort(key=lambda item: item[0])
 
         if not candidatos:
+            msg_extra = " expuestas en cuevas" if solo_expuestos else ""
             self.lbl_resultado_radar.config(
-                text=f"No hay vetas reales de '{filtro}' en un radio de ±18 bloques.",
+                text=f"No hay vetas reales{msg_extra} de '{filtro}' en un radio de ±18 bloques.",
                 foreground="gray"
             )
             return
 
-        lineas = [f"Vetas reales más cercanas ({filtro}):\n"]
-        for i, (dist, cat, vx, vy, vz) in enumerate(candidatos[:6], 1):
+        lineas = [f"Objetivos reales más cercanos ({filtro}):\n"]
+        for i, (dist, cat, vx, vy, vz, exp) in enumerate(candidatos[:6], 1):
             dir_txt = self._direccion_completa(px, py, pz, vx, vy, vz)
             etiqueta = f"[{cat[:4]}] " if filtro == "Todos" else ""
-            lineas.append(f"{i}. {etiqueta}X:{vx:>4} Y:{vy:>3} Z:{vz:>4} | {dist:>4}m | {dir_txt}")
+            marca = " [Cueva]" if exp else ""
+            lineas.append(f"{i}. {etiqueta}X:{vx:>4} Y:{vy:>3} Z:{vz:>4} | {dist:>4}m | {dir_txt}{marca}")
 
         self.lbl_resultado_radar.config(text="\n".join(lineas), foreground="black")
 
     def abrir_carpeta_mods(self):
-        ruta_mods = os.path.join(self.directorio_juego, "mods")
+        version = self.combo_version.get().strip() or self.config.get("version", "26.3")
+        ruta_mods_ver = os.path.join(self.directorio_juego, "mods", version)
+        os.makedirs(ruta_mods_ver, exist_ok=True)
         if os.name == 'nt':
-            os.startfile(ruta_mods)
+            os.startfile(ruta_mods_ver)
         else:
-            subprocess.Popen(["xdg-open", ruta_mods])
+            subprocess.Popen(["xdg-open", ruta_mods_ver])
+
+    def sincronizar_mods_version(self, version_base):
+        ruta_mods_raiz = os.path.join(self.directorio_juego, "mods")
+        ruta_mods_ver = os.path.join(ruta_mods_raiz, version_base)
+        os.makedirs(ruta_mods_ver, exist_ok=True)
+
+        hay_jars_en_subcarpetas = False
+        for nombre in os.listdir(ruta_mods_raiz):
+            sub = os.path.join(ruta_mods_raiz, nombre)
+            if os.path.isdir(sub):
+                if any(f.lower().endswith(".jar") for f in os.listdir(sub)):
+                    hay_jars_en_subcarpetas = True
+                    break
+
+        jars_version = [f for f in os.listdir(ruta_mods_ver) if f.lower().endswith(".jar")]
+
+        # Si el usuario aún no usa subcarpetas, no tocamos los .jar sueltos de mods/
+        if not jars_version and not hay_jars_en_subcarpetas:
+            return
+
+        # Limpia únicamente los .jar de la raíz de mods/ (deja intactas las subcarpetas)
+        for archivo in os.listdir(ruta_mods_raiz):
+            ruta_f = os.path.join(ruta_mods_raiz, archivo)
+            if os.path.isfile(ruta_f) and archivo.lower().endswith(".jar"):
+                try:
+                    os.remove(ruta_f)
+                except Exception:
+                    pass
+
+        for jar in jars_version:
+            shutil.copy2(os.path.join(ruta_mods_ver, jar), os.path.join(ruta_mods_raiz, jar))
+
+    def _peticion_http_texto(self, url):
+        if os.name == "nt":
+            res = subprocess.run(
+                [
+                    "curl.exe", "-sL",
+                    "-H", "User-Agent: JLauncher-SeedCrackerCheck",
+                    "-H", "Accept: application/vnd.github+json",
+                    url
+                ],
+                capture_output=True,
+                text=True,
+                timeout=20,
+                creationflags=subprocess.CREATE_NO_WINDOW
+            )
+            if res.returncode != 0 or not res.stdout.strip():
+                raise Exception(res.stderr or "Sin respuesta desde GitHub.")
+            return res.stdout
+        req = urllib.request.Request(url, headers={"User-Agent": "JLauncher-SeedCrackerCheck"})
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            return resp.read().decode("utf-8")
+
+    def _descargar_archivo(self, url, ruta_destino):
+        if os.name == "nt":
+            res = subprocess.run(
+                ["curl.exe", "-sL", "-o", ruta_destino, url],
+                capture_output=True,
+                text=True,
+                timeout=60,
+                creationflags=subprocess.CREATE_NO_WINDOW
+            )
+            if res.returncode != 0 or not os.path.exists(ruta_destino) or os.path.getsize(ruta_destino) < 50_000:
+                if os.path.exists(ruta_destino):
+                    os.remove(ruta_destino)
+                raise Exception("La descarga de SeedCrackerX quedó incompleta.")
+        else:
+            req = urllib.request.Request(url, headers={"User-Agent": "JLauncher-SeedCrackerCheck"})
+            with urllib.request.urlopen(req, timeout=60) as resp, open(ruta_destino, "wb") as f:
+                f.write(resp.read())
+
+    def iniciar_busqueda_seedcrackerx(self):
+        version_mc = self.combo_version.get().strip()
+        if not version_mc:
+            messagebox.showwarning("Versión requerida", "Selecciona primero una versión de Minecraft.")
+            return
+        self.boton_seedcracker.config(state=tk.DISABLED)
+        self.actualizar_estado(f"Consultando SeedCrackerX para {version_mc}...")
+        threading.Thread(target=self._buscar_seedcrackerx_worker, args=(version_mc,), daemon=True).start()
+
+    def _buscar_seedcrackerx_worker(self, version_mc):
+        try:
+            texto = self._peticion_http_texto(SEEDCRACKERX_API)
+            releases = json.loads(texto)
+            if not isinstance(releases, list):
+                raise Exception("Respuesta inesperada de la API de GitHub.")
+
+            patron = re.compile(rf"(?<!\d){re.escape(version_mc)}(?!\d)")
+            asset_encontrado = None
+            ultimas_versiones = []
+
+            for rel in releases:
+                tag = rel.get("tag_name", "")
+                nombre_rel = rel.get("name", "")
+                cuerpo = rel.get("body", "") or ""
+                if tag and len(ultimas_versiones) < 6:
+                    ultimas_versiones.append(tag)
+
+                for asset in rel.get("assets", []):
+                    aname = asset.get("name", "")
+                    if not aname.lower().endswith(".jar"):
+                        continue
+                    if "sources" in aname.lower() or "dev" in aname.lower():
+                        continue
+                    texto_busqueda = f"{aname} {tag} {nombre_rel} {cuerpo}"
+                    if patron.search(texto_busqueda):
+                        asset_encontrado = (aname, asset.get("browser_download_url"), tag)
+                        break
+                if asset_encontrado:
+                    break
+
+            if asset_encontrado:
+                aname, url_jar, tag = asset_encontrado
+
+                def preguntar_descarga():
+                    ok = messagebox.askyesno(
+                        "SeedCrackerX disponible",
+                        f"Se encontró una versión compatible para Minecraft {version_mc}:\n\n"
+                        f"• Archivo: {aname}\n• Release: {tag}\n\n"
+                        f"¿Quieres descargarlo automáticamente en mi_minecraft/mods/{version_mc}/?"
+                    )
+                    if ok:
+                        self.actualizar_estado(f"Descargando {aname}...")
+                        threading.Thread(
+                            target=self._descargar_seedcrackerx_worker,
+                            args=(version_mc, aname, url_jar),
+                            daemon=True
+                        ).start()
+                    else:
+                        self.actualizar_estado("Listo para jugar")
+                        self.boton_seedcracker.config(state=tk.NORMAL)
+
+                self.root.after(0, preguntar_descarga)
+            else:
+                lista_tags = "\n".join(f"• {t}" for t in ultimas_versiones) or "(No disponibles)"
+                self.root.after(0, lambda: messagebox.showinfo(
+                    "SeedCrackerX no disponible aún",
+                    f"El repositorio oficial (19MisterX98/SeedcrackerX) aún no tiene un .jar para Minecraft {version_mc}.\n\n"
+                    f"Últimas releases publicadas:\n{lista_tags}"
+                ))
+                self.actualizar_estado("Listo para jugar")
+                self.root.after(0, lambda: self.boton_seedcracker.config(state=tk.NORMAL))
+
+        except Exception as e:
+            self.root.after(0, lambda: messagebox.showerror(
+                "Error al consultar SeedCrackerX",
+                f"No se pudo consultar GitHub:\n{e}"
+            ))
+            self.actualizar_estado("Listo para jugar")
+            self.root.after(0, lambda: self.boton_seedcracker.config(state=tk.NORMAL))
+
+    def _descargar_seedcrackerx_worker(self, version_mc, nombre_jar, url_jar):
+        try:
+            carpeta_ver = os.path.join(self.directorio_juego, "mods", version_mc)
+            os.makedirs(carpeta_ver, exist_ok=True)
+            destino = os.path.join(carpeta_ver, nombre_jar)
+            self._descargar_archivo(url_jar, destino)
+            self.root.after(0, lambda: messagebox.showinfo(
+                "Descarga completada",
+                f"{nombre_jar} se guardó en:\n{carpeta_ver}"
+            ))
+        except Exception as e:
+            self.root.after(0, lambda: messagebox.showerror("Error al descargar", str(e)))
+        finally:
+            self.actualizar_estado("Listo para jugar")
+            self.root.after(0, lambda: self.boton_seedcracker.config(state=tk.NORMAL))
 
     def actualizar_estado(self, texto):
         self.root.after(0, lambda: self.etiqueta_estado.config(text=texto))
@@ -578,6 +836,9 @@ class MiMinecraftLauncherJava:
             version_a_lanzar = version_base
 
             if self.usar_fabric.get():
+                self.actualizar_estado(f"Sincronizando mods de {version_base}...")
+                self.sincronizar_mods_version(version_base)
+
                 version_a_lanzar = None
                 versiones_instaladas = minecraft_launcher_lib.utils.get_installed_versions(self.directorio_juego)
                 for v in versiones_instaladas:
