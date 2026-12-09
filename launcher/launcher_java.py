@@ -1,3 +1,4 @@
+import base64
 from datetime import datetime
 import json
 import math
@@ -9,6 +10,7 @@ import struct
 import subprocess
 import sys
 import threading
+import time
 import urllib.parse
 import urllib.request
 import uuid
@@ -17,6 +19,11 @@ import tkinter as tk
 from tkinter import ttk, messagebox, filedialog, simpledialog
 import minecraft_launcher_lib
 import updater
+
+try:
+    import winsound
+except ImportError:
+    winsound = None
 
 ES_PRIVADA = (getattr(updater, "EDICION", "PRIVADA") == "PRIVADA")
 TITULO_APP = getattr(updater, "TITULO", "JLauncher Pro - Minecraft Java")
@@ -150,6 +157,23 @@ MINERALES_POR_DIMENSION = {
     }
 }
 
+XRAY_BLOQUES_KEYS = [
+    ("diamante", "Diamante"),
+    ("escombros", "Escombros (Netherite)"),
+    ("hierro", "Hierro"),
+    ("oro", "Oro"),
+    ("cobre", "Cobre"),
+    ("redstone", "Redstone"),
+    ("lapislazuli", "Lapislázuli"),
+    ("carbon", "Carbón"),
+    ("esmeralda", "Esmeralda"),
+    ("cuarzo", "Cuarzo del Nether"),
+    ("crudos", "Bloques de hierro/cobre crudo"),
+    ("spawners", "Spawners (Generadores)"),
+    ("obsidiana", "Obsidiana"),
+    ("cofres", "Cofres y Barriles"),
+]
+
 SEEDCRACKERX_API = "https://api.github.com/repos/19MisterX98/SeedcrackerX/releases?per_page=20"
 MODRINTH_API = "https://api.modrinth.com/v2"
 
@@ -173,7 +197,8 @@ class MiMinecraftLauncherJava:
     def __init__(self, root):
         self.root = root
         self.root.title(TITULO_APP)
-        self.root.geometry("580x695" if ES_PRIVADA else "580x655")
+        self.geom_normal = "585x705" if ES_PRIVADA else "585x665"
+        self.root.geometry(self.geom_normal)
         self.root.resizable(False, False)
 
         if getattr(sys, "frozen", False):
@@ -184,10 +209,12 @@ class MiMinecraftLauncherJava:
         self.directorio_juego = os.path.join(base_dir, "mi_minecraft")
         self.dir_instancias = os.path.join(self.directorio_juego, "instancias")
         self.dir_backups = os.path.join(self.directorio_juego, "backups")
+        self.dir_galeria_skins = os.path.join(self.directorio_juego, "skins_galeria")
         self.archivo_config = os.path.join(self.directorio_juego, "launcher_config.json")
         os.makedirs(self.directorio_juego, exist_ok=True)
         os.makedirs(self.dir_instancias, exist_ok=True)
         os.makedirs(self.dir_backups, exist_ok=True)
+        os.makedirs(self.dir_galeria_skins, exist_ok=True)
         os.makedirs(os.path.join(self.directorio_juego, "mods"), exist_ok=True)
 
         self._configurar_tema_oscuro(base_dir)
@@ -197,7 +224,11 @@ class MiMinecraftLauncherJava:
         self.minerales_en_vivo = {}
         self.ultima_dimension = None
         self.preview_skin_img = None
+        self.skin_vista_espalda = False
         self.resultados_modrinth = []
+        self.waypoints_actuales = []
+        self.modo_mini = False
+        self.ultimo_beep = 0.0
         self.preferencia_mineral_dim = {
             "Overworld": "Diamante",
             "Nether": "Escombros (Netherite)",
@@ -244,14 +275,14 @@ class MiMinecraftLauncherJava:
         style.configure("TLabelframe.Label", background=BG_CARD, foreground=FG_OK, font=("Segoe UI", 9, "bold"))
 
         style.configure("TNotebook", background=BG_MAIN, borderwidth=0)
-        style.configure("TNotebook.Tab", background=BG_INPUT, foreground=FG_MUTED, padding=(12, 6), borderwidth=0)
+        style.configure("TNotebook.Tab", background=BG_INPUT, foreground=FG_MUTED, padding=(10, 6), borderwidth=0)
         style.map(
             "TNotebook.Tab",
             background=[("selected", BG_CARD), ("active", BG_BTN_HOVER)],
             foreground=[("selected", FG_TEXT), ("active", FG_TEXT)]
         )
 
-        style.configure("TButton", background=BG_BTN, foreground=FG_TEXT, borderwidth=1, relief="flat", padding=(9, 4))
+        style.configure("TButton", background=BG_BTN, foreground=FG_TEXT, borderwidth=1, relief="flat", padding=(8, 4))
         style.map("TButton", background=[("active", BG_BTN_HOVER), ("disabled", BG_INPUT)], foreground=[("disabled", FG_MUTED)])
 
         style.configure("Accent.TButton", background=ACCENT, foreground="#0b1116", font=("Segoe UI", 10, "bold"), padding=(10, 6))
@@ -315,6 +346,7 @@ class MiMinecraftLauncherJava:
             "mineral_radar": "Diamante",
             "solo_capa": False,
             "anti_xray": False,
+            "alerta_sonora": False,
             "skin_activa": False,
             "skin_nombre": ""
         }
@@ -348,6 +380,7 @@ class MiMinecraftLauncherJava:
                 "mineral_radar": self.combo_mineral_radar.get(),
                 "solo_capa": self.var_solo_capa.get(),
                 "anti_xray": self.var_anti_xray.get(),
+                "alerta_sonora": self.var_alerta_sonora.get(),
             })
 
         self.config = datos_globales
@@ -385,8 +418,10 @@ class MiMinecraftLauncherJava:
         self.skin_nombre = datos.get("skin_nombre", "") if self.skin_activa else ""
         self.actualizar_texto_skin()
         self.actualizar_preview_skin()
+        self.refrescar_galeria_skins()
         self.refrescar_lista_mods()
         self.refrescar_lista_mundos()
+        self.cargar_waypoints()
 
     def crear_nueva_instancia(self):
         nombre = simpledialog.askstring(
@@ -458,42 +493,62 @@ class MiMinecraftLauncherJava:
         self.root.attributes("-topmost", self.var_topmost.get())
 
     def crear_interfaz(self):
-        barra_sup = ttk.Frame(self.root, style="Main.TFrame", padding=(12, 8, 12, 2))
-        barra_sup.pack(fill=tk.X)
+        self.barra_sup = ttk.Frame(self.root, style="Main.TFrame", padding=(12, 8, 12, 2))
+        self.barra_sup.pack(fill=tk.X)
         ttk.Button(
-            barra_sup,
+            self.barra_sup,
             text="Actualizar Launcher",
             command=lambda: updater.iniciar_actualizacion(self)
         ).pack(side=tk.LEFT)
 
         self.var_topmost = tk.BooleanVar(value=False)
         ttk.Checkbutton(
-            barra_sup,
+            self.barra_sup,
             text="Mantener ventana siempre encima del juego",
             style="Top.TCheckbutton",
             variable=self.var_topmost,
             command=self.alternar_siempre_encima
         ).pack(side=tk.RIGHT)
 
-        notebook = ttk.Notebook(self.root)
-        notebook.pack(fill=tk.BOTH, expand=True, padx=10, pady=(4, 10))
+        self.notebook = ttk.Notebook(self.root)
+        self.notebook.pack(fill=tk.BOTH, expand=True, padx=10, pady=(4, 10))
 
-        tab_jugar = ttk.Frame(notebook, padding="14")
-        tab_mods = ttk.Frame(notebook, padding="12")
-        notebook.add(tab_jugar, text="  Lanzador Java  ")
-        notebook.add(tab_mods, text="  Mods y Recursos  ")
+        tab_jugar = ttk.Frame(self.notebook, padding="12")
+        tab_mods = ttk.Frame(self.notebook, padding="12")
+        tab_wp = ttk.Frame(self.notebook, padding="12")
+        self.notebook.add(tab_jugar, text="  Lanzador Java  ")
+        self.notebook.add(tab_mods, text="  Mods y Recursos  ")
+        self.notebook.add(tab_wp, text="  Waypoints  ")
 
         if ES_PRIVADA:
-            tab_calc = ttk.Frame(notebook, padding="14")
-            tab_radar = ttk.Frame(notebook, padding="14")
-            notebook.add(tab_calc, text="  Calculadora  ")
-            notebook.add(tab_radar, text="  Radar en Vivo  ")
+            tab_calc = ttk.Frame(self.notebook, padding="14")
+            tab_radar = ttk.Frame(self.notebook, padding="14")
+            self.notebook.add(tab_calc, text="  Calculadora  ")
+            self.notebook.add(tab_radar, text="  Radar en Vivo  ")
+
+        # --- FRAME MINI-RADAR FLOTANTE ---
+        self.frame_mini = ttk.Frame(self.root, style="Main.TFrame", padding="10")
+        fila_mini_top = ttk.Frame(self.frame_mini, style="Main.TFrame")
+        fila_mini_top.pack(fill=tk.X, pady=(0, 4))
+        self.lbl_mini_pos = ttk.Label(fila_mini_top, text="Esperando coordenadas...", background=BG_MAIN, foreground=FG_OK, font=("Consolas", 9, "bold"))
+        self.lbl_mini_pos.pack(side=tk.LEFT, fill=tk.X, expand=True)
+        ttk.Button(fila_mini_top, text="Restaurar", command=self.alternar_mini_radar).pack(side=tk.RIGHT)
+        self.lbl_mini_ores = ttk.Label(
+            self.frame_mini,
+            text="Radar en espera...",
+            background=BG_CARD,
+            foreground=FG_TEXT,
+            font=("Consolas", 9),
+            justify=tk.LEFT,
+            padding=8
+        )
+        self.lbl_mini_ores.pack(fill=tk.BOTH, expand=True)
 
         # --- PESTAÑA 1: LANZADOR ---
-        ttk.Label(tab_jugar, text="Configuración del Perfil", font=("Segoe UI", 12, "bold")).pack(pady=(0, 8))
+        ttk.Label(tab_jugar, text="Configuración del Perfil", font=("Segoe UI", 12, "bold")).pack(pady=(0, 6))
 
         fila_inst = ttk.Frame(tab_jugar)
-        fila_inst.pack(fill=tk.X, pady=(0, 8))
+        fila_inst.pack(fill=tk.X, pady=(0, 6))
         ttk.Label(fila_inst, text="Instancia:").pack(side=tk.LEFT)
         instancias = self.listar_instancias()
         self.combo_instancia = ttk.Combobox(fila_inst, values=instancias, state="readonly")
@@ -505,10 +560,10 @@ class MiMinecraftLauncherJava:
 
         ttk.Label(tab_jugar, text="Nombre de usuario:").pack(anchor=tk.W)
         self.entrada_usuario = ttk.Entry(tab_jugar, width=35)
-        self.entrada_usuario.pack(fill=tk.X, pady=(2, 8))
+        self.entrada_usuario.pack(fill=tk.X, pady=(2, 6))
 
         marco_opciones = ttk.Frame(tab_jugar)
-        marco_opciones.pack(fill=tk.X, pady=(0, 8))
+        marco_opciones.pack(fill=tk.X, pady=(0, 6))
 
         col_ver = ttk.Frame(marco_opciones)
         col_ver.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(0, 6))
@@ -534,27 +589,48 @@ class MiMinecraftLauncherJava:
 
         self.var_auto_mixray = tk.BooleanVar(value=True)
         if ES_PRIVADA:
+            fila_xray_opt = ttk.Frame(tab_jugar)
+            fila_xray_opt.pack(fill=tk.X, pady=(2, 6))
             ttk.Checkbutton(
-                tab_jugar,
-                text="Auto-descargar / actualizar MiXray compatible al jugar (Fabric/Forge)",
+                fila_xray_opt,
+                text="Auto-actualizar MiXray (Fabric/Forge)",
                 variable=self.var_auto_mixray
-            ).pack(anchor=tk.W, pady=(2, 8))
+            ).pack(side=tk.LEFT)
+            ttk.Button(fila_xray_opt, text="Configurar X-Ray", command=self.abrir_config_xray).pack(side=tk.RIGHT)
 
+        # --- BLOQUE DE SKIN PRO ---
         self.skin_activa = False
         self.skin_nombre = ""
 
-        marco_skin = ttk.LabelFrame(tab_jugar, text="Apariencia / Skin (.png de 64x64)", padding=(10, 6))
-        marco_skin.pack(fill=tk.X, pady=(2, 10))
+        marco_skin = ttk.LabelFrame(tab_jugar, text="Apariencia / Skin (.png 64x64 o Nick oficial)", padding=(10, 6))
+        marco_skin.pack(fill=tk.X, pady=(2, 8))
 
         col_skin_izq = ttk.Frame(marco_skin)
         col_skin_izq.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
 
         fila_btns_skin = ttk.Frame(col_skin_izq)
-        fila_btns_skin.pack(anchor=tk.W, pady=(4, 6))
-        ttk.Button(fila_btns_skin, text="Elegir Skin (.png)", command=self.elegir_skin_png).pack(side=tk.LEFT)
-        ttk.Button(fila_btns_skin, text="Quitar Skin", command=self.quitar_skin).pack(side=tk.LEFT, padx=(6, 0))
+        fila_btns_skin.pack(fill=tk.X, pady=(2, 5))
+        ttk.Button(fila_btns_skin, text="Elegir .png", command=self.elegir_skin_png).pack(side=tk.LEFT)
+        ttk.Button(fila_btns_skin, text="Quitar", command=self.quitar_skin).pack(side=tk.LEFT, padx=(4, 4))
+        ttk.Button(fila_btns_skin, text="↻ Girar", command=self.girar_vista_skin).pack(side=tk.LEFT)
 
-        self.lbl_skin = ttk.Label(col_skin_izq, text="", wraplength=360, justify=tk.LEFT)
+        fila_nick_skin = ttk.Frame(col_skin_izq)
+        fila_nick_skin.pack(fill=tk.X, pady=(0, 5))
+        ttk.Label(fila_nick_skin, text="Nick:").pack(side=tk.LEFT)
+        self.entrada_nick_skin = ttk.Entry(fila_nick_skin, width=15)
+        self.entrada_nick_skin.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(4, 4))
+        self.entrada_nick_skin.bind("<Return>", lambda e: self.descargar_skin_por_nick())
+        self.btn_bajar_skin = ttk.Button(fila_nick_skin, text="Bajar Nick", command=self.descargar_skin_por_nick)
+        self.btn_bajar_skin.pack(side=tk.RIGHT)
+
+        fila_gal = ttk.Frame(col_skin_izq)
+        fila_gal.pack(fill=tk.X, pady=(0, 4))
+        ttk.Label(fila_gal, text="Galería:").pack(side=tk.LEFT)
+        self.combo_galeria_skins = ttk.Combobox(fila_gal, values=[], state="readonly")
+        self.combo_galeria_skins.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(4, 0))
+        self.combo_galeria_skins.bind("<<ComboboxSelected>>", self.seleccionar_skin_galeria)
+
+        self.lbl_skin = ttk.Label(col_skin_izq, text="", wraplength=380, justify=tk.LEFT)
         self.lbl_skin.pack(anchor=tk.W, pady=(2, 0))
 
         self.canvas_skin = tk.Canvas(
@@ -571,7 +647,7 @@ class MiMinecraftLauncherJava:
         self.etiqueta_estado.pack(anchor=tk.W)
 
         self.barra_progreso = ttk.Progressbar(tab_jugar, orient=tk.HORIZONTAL, mode="determinate")
-        self.barra_progreso.pack(fill=tk.X, pady=(4, 10))
+        self.barra_progreso.pack(fill=tk.X, pady=(4, 8))
 
         marco_botones = ttk.Frame(tab_jugar)
         marco_botones.pack(fill=tk.X, pady=(0, 6))
@@ -651,15 +727,13 @@ class MiMinecraftLauncherJava:
         )
         self.lista_modrinth_box.pack(fill=tk.BOTH, expand=True, pady=(0, 6))
 
-        fila_inst_mr = ttk.Frame(marco_modrinth)
-        fila_inst_mr.pack(fill=tk.X)
         self.btn_instalar_modrinth = ttk.Button(
-            fila_inst_mr,
+            marco_modrinth,
             text="Instalar seleccionado en esta instancia",
             style="Accent.TButton",
             command=self.instalar_resultado_modrinth
         )
-        self.btn_instalar_modrinth.pack(side=tk.LEFT, fill=tk.X, expand=True)
+        self.btn_instalar_modrinth.pack(fill=tk.X)
 
         marco_backups = ttk.LabelFrame(tab_mods, text="Backups de Mundos (.zip)", padding=(8, 6))
         marco_backups.pack(fill=tk.X)
@@ -671,7 +745,68 @@ class MiMinecraftLauncherJava:
         ttk.Button(fila_bkp, text="Crear Backup", command=self.crear_backup_mundo).pack(side=tk.LEFT, padx=(0, 4))
         ttk.Button(fila_bkp, text="Abrir Backups", command=self.abrir_carpeta_backups).pack(side=tk.RIGHT)
 
-        # --- PESTAÑAS PRIVADAS (SOLO EDICIÓN PRIVADA) ---
+        # --- PESTAÑA 3: WAYPOINTS Y PORTALES NETHER ---
+        marco_wp_add = ttk.LabelFrame(tab_wp, text="Guardar Marcador / Waypoint", padding=(10, 8))
+        marco_wp_add.pack(fill=tk.X, pady=(0, 8))
+
+        fila_wp1 = ttk.Frame(marco_wp_add)
+        fila_wp1.pack(fill=tk.X, pady=(0, 6))
+        ttk.Label(fila_wp1, text="Nombre:").pack(side=tk.LEFT)
+        self.wp_nombre = ttk.Entry(fila_wp1, width=18)
+        self.wp_nombre.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(4, 8))
+        ttk.Label(fila_wp1, text="Dim:").pack(side=tk.LEFT)
+        self.wp_dim = ttk.Combobox(fila_wp1, values=["Overworld", "Nether", "End"], state="readonly", width=10)
+        self.wp_dim.set("Overworld")
+        self.wp_dim.pack(side=tk.RIGHT)
+
+        fila_wp2 = ttk.Frame(marco_wp_add)
+        fila_wp2.pack(fill=tk.X, pady=(0, 6))
+        ttk.Label(fila_wp2, text="X:").pack(side=tk.LEFT)
+        self.wp_x = ttk.Entry(fila_wp2, width=8)
+        self.wp_x.pack(side=tk.LEFT, padx=(4, 8))
+        ttk.Label(fila_wp2, text="Y:").pack(side=tk.LEFT)
+        self.wp_y = ttk.Entry(fila_wp2, width=7)
+        self.wp_y.pack(side=tk.LEFT, padx=(4, 8))
+        ttk.Label(fila_wp2, text="Z:").pack(side=tk.LEFT)
+        self.wp_z = ttk.Entry(fila_wp2, width=8)
+        self.wp_z.pack(side=tk.LEFT, padx=(4, 8))
+        if ES_PRIVADA:
+            ttk.Button(fila_wp2, text="Usar pos. actual", command=self.rellenar_waypoint_actual).pack(side=tk.RIGHT)
+
+        fila_wp3 = ttk.Frame(marco_wp_add)
+        fila_wp3.pack(fill=tk.X)
+        ttk.Button(fila_wp3, text="Guardar Waypoint", style="Accent.TButton", command=self.agregar_waypoint).pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(0, 6))
+        ttk.Button(fila_wp3, text="Eliminar seleccionado", command=self.eliminar_waypoint).pack(side=tk.RIGHT)
+
+        marco_wp_list = ttk.LabelFrame(tab_wp, text="Waypoints guardados (haz clic para calcular Portal Nether)", padding=(10, 8))
+        marco_wp_list.pack(fill=tk.BOTH, expand=True)
+
+        self.lista_wp_box = tk.Listbox(
+            marco_wp_list,
+            height=9,
+            bg=BG_INPUT,
+            fg=FG_TEXT,
+            selectbackground=ACCENT,
+            selectforeground="#0b1116",
+            borderwidth=0,
+            highlightthickness=1,
+            highlightbackground=BORDER,
+            font=("Consolas", 9)
+        )
+        self.lista_wp_box.pack(fill=tk.BOTH, expand=True, pady=(0, 8))
+        self.lista_wp_box.bind("<<ListboxSelect>>", lambda e: self.actualizar_info_waypoint())
+
+        self.lbl_wp_info = ttk.Label(
+            marco_wp_list,
+            text="Selecciona un Waypoint para ver su coordenada equivalente de Portal Nether (X÷8, Z÷8).",
+            wraplength=500,
+            justify=tk.LEFT,
+            foreground=FG_OK,
+            font=("Consolas", 9)
+        )
+        self.lbl_wp_info.pack(fill=tk.X)
+
+        # --- PESTAÑAS PRIVADAS ---
         if ES_PRIVADA:
             ttk.Label(tab_calc, text="1. Consultar altura por mineral:", font=("Segoe UI", 10, "bold")).pack(anchor=tk.W)
 
@@ -725,8 +860,10 @@ class MiMinecraftLauncherJava:
                 command=self.reiniciar_receptor_udp
             ).pack(side=tk.LEFT)
 
-            # Radar en Vivo
-            ttk.Label(tab_radar, text="Radar en Vivo (Radio ±18 bloques | Auto-dimensión)", font=("Segoe UI", 10, "bold")).pack(anchor=tk.W, pady=(0, 8))
+            fila_rad_head = ttk.Frame(tab_radar)
+            fila_rad_head.pack(fill=tk.X, pady=(0, 8))
+            ttk.Label(fila_rad_head, text="Radar en Vivo (±18 bloques | Auto-dimensión)", font=("Segoe UI", 10, "bold")).pack(side=tk.LEFT)
+            ttk.Button(fila_rad_head, text="Mini-Radar", command=self.alternar_mini_radar).pack(side=tk.RIGHT)
 
             fila_filtros = ttk.Frame(tab_radar)
             fila_filtros.pack(fill=tk.X, pady=(0, 6))
@@ -746,13 +883,23 @@ class MiMinecraftLauncherJava:
                 command=self.actualizar_radar
             ).pack(side=tk.LEFT)
 
+            fila_opts_rad = ttk.Frame(tab_radar)
+            fila_opts_rad.pack(fill=tk.X, pady=(0, 6))
+
             self.var_anti_xray = tk.BooleanVar(value=self.config.get("anti_xray", False))
             ttk.Checkbutton(
-                tab_radar,
-                text="Modo Anti-Xray (mostrar solo vetas expuestas en cuevas)",
+                fila_opts_rad,
+                text="Modo Anti-Xray (solo cuevas)",
                 variable=self.var_anti_xray,
                 command=self.actualizar_radar
-            ).pack(anchor=tk.W, pady=(0, 6))
+            ).pack(side=tk.LEFT)
+
+            self.var_alerta_sonora = tk.BooleanVar(value=self.config.get("alerta_sonora", False))
+            ttk.Checkbutton(
+                fila_opts_rad,
+                text="Alerta sonora (<10m Diamante/Escombros/Spawner)",
+                variable=self.var_alerta_sonora
+            ).pack(side=tk.RIGHT)
 
             self.lbl_pos_radar = ttk.Label(
                 tab_radar,
@@ -773,6 +920,190 @@ class MiMinecraftLauncherJava:
                 foreground=FG_MUTED
             )
             self.lbl_resultado_radar.pack(fill=tk.BOTH, expand=True, pady=(6, 0))
+
+    # --- MINI-RADAR FLOTANTE ---
+    def alternar_mini_radar(self):
+        if not ES_PRIVADA:
+            return
+        self.modo_mini = not self.modo_mini
+        if self.modo_mini:
+            self.barra_sup.pack_forget()
+            self.notebook.pack_forget()
+            self.frame_mini.pack(fill=tk.BOTH, expand=True)
+            self.root.geometry("350x175")
+            self.root.attributes("-topmost", True)
+            self.root.attributes("-alpha", 0.86)
+        else:
+            self.frame_mini.pack_forget()
+            self.barra_sup.pack(fill=tk.X)
+            self.notebook.pack(fill=tk.BOTH, expand=True, padx=10, pady=(4, 10))
+            self.root.geometry(self.geom_normal)
+            self.root.attributes("-alpha", 1.0)
+            self.root.attributes("-topmost", self.var_topmost.get())
+
+    # --- CONFIGURADOR EXTERNO DE X-RAY Y VISIÓN NOCTURNA ---
+    def _leer_xray_config(self, dir_inst):
+        cfg = {"vision_nocturna": True}
+        for k, _ in XRAY_BLOQUES_KEYS:
+            cfg[k] = True
+        ruta = os.path.join(dir_inst, "xray_config.json")
+        if os.path.exists(ruta):
+            try:
+                with open(ruta, "r", encoding="utf-8") as f:
+                    data = json.load(f)
+                if isinstance(data, dict):
+                    cfg.update(data)
+            except Exception:
+                pass
+        return cfg
+
+    def abrir_config_xray(self):
+        dir_inst = self.obtener_dir_instancia()
+        cfg = self._leer_xray_config(dir_inst)
+
+        win = tk.Toplevel(self.root)
+        win.title("Configurar X-Ray y Visión Nocturna")
+        win.configure(bg=BG_CARD)
+        win.geometry("360x420")
+        win.resizable(False, False)
+        win.transient(self.root)
+        win.grab_set()
+
+        frame = ttk.Frame(win, padding=14)
+        frame.pack(fill=tk.BOTH, expand=True)
+
+        var_nv = tk.BooleanVar(value=cfg.get("vision_nocturna", True))
+        ttk.Checkbutton(
+            frame,
+            text="Visión Nocturna permanente (1500% brillo)",
+            variable=var_nv
+        ).pack(anchor=tk.W, pady=(0, 8))
+
+        ttk.Separator(frame, orient=tk.HORIZONTAL).pack(fill=tk.X, pady=(0, 8))
+        ttk.Label(frame, text="Bloques visibles al presionar X:", font=("Segoe UI", 9, "bold")).pack(anchor=tk.W, pady=(0, 6))
+
+        grid = ttk.Frame(frame)
+        grid.pack(fill=tk.BOTH, expand=True)
+        vars_bloques = {}
+        for i, (clave, nombre) in enumerate(XRAY_BLOQUES_KEYS):
+            v = tk.BooleanVar(value=cfg.get(clave, True))
+            vars_bloques[clave] = v
+            ttk.Checkbutton(grid, text=nombre, variable=v).grid(row=i // 2, column=i % 2, sticky="w", padx=(0, 10), pady=2)
+
+        def _guardar():
+            nuevo = {"vision_nocturna": var_nv.get()}
+            for k, v in vars_bloques.items():
+                nuevo[k] = v.get()
+            os.makedirs(dir_inst, exist_ok=True)
+            with open(os.path.join(dir_inst, "xray_config.json"), "w", encoding="utf-8") as f:
+                json.dump(nuevo, f, indent=2)
+            win.destroy()
+            messagebox.showinfo("X-Ray configurado", "Los cambios se aplicaron en xray_config.json.")
+
+        ttk.Button(frame, text="Guardar configuración", style="Accent.TButton", command=_guardar).pack(fill=tk.X, pady=(10, 0))
+
+    # --- WAYPOINTS Y PORTALES NETHER ---
+    def _ruta_waypoints(self):
+        return os.path.join(self.obtener_dir_instancia(), "waypoints.json")
+
+    def cargar_waypoints(self):
+        self.waypoints_actuales = []
+        ruta = self._ruta_waypoints()
+        if os.path.exists(ruta):
+            try:
+                with open(ruta, "r", encoding="utf-8") as f:
+                    data = json.load(f)
+                if isinstance(data, list):
+                    self.waypoints_actuales = data
+            except Exception:
+                pass
+        self.refrescar_lista_waypoints()
+
+    def guardar_waypoints(self):
+        dir_inst = self.obtener_dir_instancia()
+        os.makedirs(dir_inst, exist_ok=True)
+        with open(self._ruta_waypoints(), "w", encoding="utf-8") as f:
+            json.dump(self.waypoints_actuales, f, indent=2)
+
+    def refrescar_lista_waypoints(self):
+        if not hasattr(self, "lista_wp_box"):
+            return
+        self.lista_wp_box.delete(0, tk.END)
+        for wp in self.waypoints_actuales:
+            self.lista_wp_box.insert(
+                tk.END,
+                f"{wp['nombre']}  |  X:{wp['x']} Y:{wp['y']} Z:{wp['z']} ({wp['dim']})"
+            )
+        self.actualizar_info_waypoint()
+
+    def rellenar_waypoint_actual(self):
+        if not self.ultima_pos:
+            messagebox.showinfo("Sin posición", "Entra al mundo primero para capturar tu posición actual.")
+            return
+        px, py, pz, dim_raw, _ = self.ultima_pos
+        self.wp_x.delete(0, tk.END)
+        self.wp_x.insert(0, str(px))
+        self.wp_y.delete(0, tk.END)
+        self.wp_y.insert(0, str(py))
+        self.wp_z.delete(0, tk.END)
+        self.wp_z.insert(0, str(pz))
+        self.wp_dim.set(self._normalizar_dimension(dim_raw))
+
+    def agregar_waypoint(self):
+        nombre = self.wp_nombre.get().strip() or "Punto"
+        try:
+            x = int(float(self.wp_x.get().strip()))
+            y = int(float(self.wp_y.get().strip()))
+            z = int(float(self.wp_z.get().strip()))
+        except ValueError:
+            messagebox.showwarning("Coordenadas inválidas", "X, Y y Z deben ser números enteros.")
+            return
+        dim = self.wp_dim.get()
+        self.waypoints_actuales.append({"nombre": nombre, "x": x, "y": y, "z": z, "dim": dim})
+        self.guardar_waypoints()
+        self.wp_nombre.delete(0, tk.END)
+        self.refrescar_lista_waypoints()
+
+    def eliminar_waypoint(self):
+        sel = self.lista_wp_box.curselection()
+        if not sel:
+            return
+        idx = sel[0]
+        if 0 <= idx < len(self.waypoints_actuales):
+            self.waypoints_actuales.pop(idx)
+            self.guardar_waypoints()
+            self.refrescar_lista_waypoints()
+
+    def actualizar_info_waypoint(self):
+        if not hasattr(self, "lbl_wp_info"):
+            return
+        sel = self.lista_wp_box.curselection()
+        if not sel or sel[0] >= len(self.waypoints_actuales):
+            self.lbl_wp_info.config(
+                text="Selecciona un Waypoint para ver su portal Nether/Overworld y distancia."
+            )
+            return
+
+        wp = self.waypoints_actuales[sel[0]]
+        lineas = []
+        if wp["dim"] == "Overworld":
+            lineas.append(f"Portal en el Nether: X: {wp['x'] // 8}  Z: {wp['z'] // 8}")
+        elif wp["dim"] == "Nether":
+            lineas.append(f"Salida en Overworld: X: {wp['x'] * 8}  Z: {wp['z'] * 8}")
+        else:
+            lineas.append(f"Coordenada en End: X: {wp['x']} Y: {wp['y']} Z: {wp['z']}")
+
+        if ES_PRIVADA and self.ultima_pos:
+            px, py, pz, dim_raw, _ = self.ultima_pos
+            dim_jug = self._normalizar_dimension(dim_raw)
+            if dim_jug == wp["dim"]:
+                dist = round(math.dist((px, py, pz), (wp["x"], wp["y"], wp["z"])), 1)
+                dir_txt = self._direccion_completa(px, py, pz, wp["x"], wp["y"], wp["z"])
+                lineas.append(f"Distancia desde ti: {dist}m | {dir_txt}")
+            else:
+                lineas.append(f"Estás en {dim_jug} (el waypoint está en {wp['dim']}).")
+
+        self.lbl_wp_info.config(text="\n".join(lineas))
 
     # --- GESTOR DE MODS INSTALADOS Y BACKUPS ---
     def refrescar_lista_mods(self):
@@ -798,10 +1129,7 @@ class MiMinecraftLauncherJava:
         texto = self.lista_mods_box.get(sel[0])
         version = self.combo_version.get().strip() or "26.3"
         carpeta = os.path.join(self.obtener_dir_instancia(), "mods", version)
-        if texto.startswith("[OFF] "):
-            nombre = texto[6:] + ".disabled"
-        else:
-            nombre = texto[6:]
+        nombre = (texto[6:] + ".disabled") if texto.startswith("[OFF] ") else texto[6:]
         return carpeta, nombre
 
     def alternar_mod_seleccionado(self):
@@ -811,10 +1139,7 @@ class MiMinecraftLauncherJava:
         ruta = os.path.join(carpeta, nombre)
         if not os.path.exists(ruta):
             return
-        if nombre.lower().endswith(".disabled"):
-            nuevo = nombre[:-9]
-        else:
-            nuevo = nombre + ".disabled"
+        nuevo = nombre[:-9] if nombre.lower().endswith(".disabled") else (nombre + ".disabled")
         try:
             os.replace(ruta, os.path.join(carpeta, nuevo))
             self.refrescar_lista_mods()
@@ -841,10 +1166,7 @@ class MiMinecraftLauncherJava:
         if os.path.isdir(saves):
             mundos = sorted(d for d in os.listdir(saves) if os.path.isdir(os.path.join(saves, d)))
         self.combo_mundos.config(values=mundos)
-        if mundos:
-            self.combo_mundos.set(mundos[0])
-        else:
-            self.combo_mundos.set("")
+        self.combo_mundos.set(mundos[0] if mundos else "")
 
     def crear_backup_mundo(self):
         mundo = self.combo_mundos.get().strip()
@@ -1017,7 +1339,6 @@ class MiMinecraftLauncherJava:
         self._descargar_archivo(url_dl, destino, verificar_zip=True)
         instalados = [fname]
 
-        # Descarga dependencias requeridas automáticamente (ej. Fabric API, Cloth Config)
         if tipo == "Mod":
             for dep in version_obj.get("dependencies", []):
                 if dep.get("dependency_type") == "required":
@@ -1175,7 +1496,6 @@ class MiMinecraftLauncherJava:
                         self.actualizar_estado(f"Descargando modpack ({i}/{total}): {os.path.basename(rel_path)}")
                         self._descargar_archivo(urls[0], dest, verificar_zip=rel_path.endswith((".jar", ".zip")))
 
-                    # Extrae overrides y client-overrides
                     for prefijo in ("overrides/", "client-overrides/"):
                         for member in zf.namelist():
                             if member.startswith(prefijo) and not member.endswith("/"):
@@ -1261,17 +1581,100 @@ class MiMinecraftLauncherJava:
             resumen += "\n\nDetalle técnico:\n" + "\n".join(lineas_clave)
         return resumen
 
-    # --- GESTOR Y VISTA PREVIA DE SKIN (.PNG) ---
+    # --- SKIN PRO (GALERÍA + DESCARGAR POR NICK + GIRAR FRENTE/ESPALDA) ---
+    def refrescar_galeria_skins(self):
+        if not hasattr(self, "combo_galeria_skins"):
+            return
+        os.makedirs(self.dir_galeria_skins, exist_ok=True)
+        skins = sorted(f for f in os.listdir(self.dir_galeria_skins) if f.lower().endswith(".png"))
+        self.combo_galeria_skins.config(values=skins)
+        if self.skin_activa and self.skin_nombre in skins:
+            self.combo_galeria_skins.set(self.skin_nombre)
+        else:
+            self.combo_galeria_skins.set("")
+
+    def seleccionar_skin_galeria(self, event=None):
+        elegida = self.combo_galeria_skins.get().strip()
+        if not elegida:
+            return
+        origen = os.path.join(self.dir_galeria_skins, elegida)
+        if not os.path.exists(origen):
+            return
+        destino = self._ruta_skin_instancia()
+        os.makedirs(os.path.dirname(destino), exist_ok=True)
+        shutil.copy2(origen, destino)
+        self.skin_activa = True
+        self.skin_nombre = elegida
+        self.actualizar_preview_skin()
+        self.guardar_config()
+
+    def girar_vista_skin(self):
+        self.skin_vista_espalda = not self.skin_vista_espalda
+        self.actualizar_preview_skin()
+
+    def descargar_skin_por_nick(self):
+        nick = self.entrada_nick_skin.get().strip()
+        if not nick:
+            messagebox.showinfo("Nick vacío", "Escribe el nombre de un jugador oficial de Minecraft.")
+            return
+        self.btn_bajar_skin.config(state=tk.DISABLED)
+        self.actualizar_estado(f"Buscando skin oficial de {nick}...")
+
+        def _worker():
+            try:
+                perf = json.loads(self._peticion_http_texto(
+                    f"https://api.mojang.com/users/profiles/minecraft/{urllib.parse.quote(nick)}"
+                ))
+                uuid_mc = perf.get("id")
+                if not uuid_mc:
+                    raise Exception(f"No existe el jugador '{nick}' en Mojang.")
+                sess = json.loads(self._peticion_http_texto(
+                    f"https://sessionserver.mojang.com/session/minecraft/profile/{uuid_mc}"
+                ))
+                url_skin = None
+                for prop in sess.get("properties", []):
+                    if prop.get("name") == "textures":
+                        tex_data = json.loads(base64.b64decode(prop["value"]).decode("utf-8"))
+                        url_skin = tex_data.get("textures", {}).get("SKIN", {}).get("url")
+                        break
+                if not url_skin:
+                    raise Exception(f"El jugador '{nick}' usa la skin por defecto.")
+
+                nombre_archivo = f"{re.sub(r'[^a-zA-Z0-9_-]', '_', nick)}.png"
+                ruta_gal = os.path.join(self.dir_galeria_skins, nombre_archivo)
+                self._descargar_archivo(url_skin, ruta_gal, verificar_zip=False)
+
+                destino = self._ruta_skin_instancia()
+                os.makedirs(os.path.dirname(destino), exist_ok=True)
+                shutil.copy2(ruta_gal, destino)
+
+                def _ok():
+                    self.skin_activa = True
+                    self.skin_nombre = nombre_archivo
+                    self.actualizar_preview_skin()
+                    self.refrescar_galeria_skins()
+                    self.guardar_config()
+
+                self.root.after(0, _ok)
+            except Exception as e:
+                self.root.after(0, lambda: messagebox.showerror("Error al bajar skin", str(e)))
+            finally:
+                self.actualizar_estado("Listo para jugar")
+                self.root.after(0, lambda: self.btn_bajar_skin.config(state=tk.NORMAL))
+
+        threading.Thread(target=_worker, daemon=True).start()
+
     def actualizar_texto_skin(self):
         if self.skin_activa and self.skin_nombre:
             nombre = self.skin_nombre if len(self.skin_nombre) <= 28 else self.skin_nombre[:25] + "..."
+            lado = "Espalda" if self.skin_vista_espalda else "Frente"
             self.lbl_skin.config(
-                text=f"Activa: {nombre}\nSe aplicará automáticamente al iniciar.",
+                text=f"Activa: {nombre} ({lado})\nSe aplicará automáticamente al iniciar.",
                 foreground=FG_OK
             )
         else:
             self.lbl_skin.config(
-                text="Skin: Por defecto.\nElige una textura plana de 64x64 para verla aquí.",
+                text="Skin: Por defecto. Elige .png (64x64) o baja un Nick.",
                 foreground=FG_MUTED
             )
 
@@ -1308,6 +1711,7 @@ class MiMinecraftLauncherJava:
 
     def actualizar_preview_skin(self):
         self.canvas_skin.delete("all")
+        self.actualizar_texto_skin()
         ruta_skin = self._ruta_skin_instancia()
         if not self.skin_activa or not os.path.exists(ruta_skin):
             self.preview_skin_img = None
@@ -1320,32 +1724,46 @@ class MiMinecraftLauncherJava:
             preview = tk.PhotoImage(width=48, height=96)
             moderna = (h >= w)
 
-            self._dibujar_region_skin(src, preview, w, h, 8, 8, 8, 8, 4, 0)
-            self._dibujar_region_skin(src, preview, w, h, 40, 8, 8, 8, 4, 0)
-
-            self._dibujar_region_skin(src, preview, w, h, 20, 20, 8, 12, 4, 8)
-            if moderna:
-                self._dibujar_region_skin(src, preview, w, h, 20, 36, 8, 12, 4, 8)
-
-            self._dibujar_region_skin(src, preview, w, h, 44, 20, 4, 12, 0, 8)
-            if moderna:
-                self._dibujar_region_skin(src, preview, w, h, 44, 36, 4, 12, 0, 8)
-
-            if moderna:
-                self._dibujar_region_skin(src, preview, w, h, 36, 52, 4, 12, 12, 8)
-                self._dibujar_region_skin(src, preview, w, h, 52, 52, 4, 12, 12, 8)
+            if not self.skin_vista_espalda:
+                self._dibujar_region_skin(src, preview, w, h, 8, 8, 8, 8, 4, 0)
+                self._dibujar_region_skin(src, preview, w, h, 40, 8, 8, 8, 4, 0)
+                self._dibujar_region_skin(src, preview, w, h, 20, 20, 8, 12, 4, 8)
+                if moderna:
+                    self._dibujar_region_skin(src, preview, w, h, 20, 36, 8, 12, 4, 8)
+                self._dibujar_region_skin(src, preview, w, h, 44, 20, 4, 12, 0, 8)
+                if moderna:
+                    self._dibujar_region_skin(src, preview, w, h, 44, 36, 4, 12, 0, 8)
+                    self._dibujar_region_skin(src, preview, w, h, 36, 52, 4, 12, 12, 8)
+                    self._dibujar_region_skin(src, preview, w, h, 52, 52, 4, 12, 12, 8)
+                else:
+                    self._dibujar_region_skin(src, preview, w, h, 44, 20, 4, 12, 12, 8, espejo=True)
+                self._dibujar_region_skin(src, preview, w, h, 4, 20, 4, 12, 4, 20)
+                if moderna:
+                    self._dibujar_region_skin(src, preview, w, h, 4, 36, 4, 12, 4, 20)
+                    self._dibujar_region_skin(src, preview, w, h, 20, 52, 4, 12, 8, 20)
+                    self._dibujar_region_skin(src, preview, w, h, 4, 52, 4, 12, 8, 20)
+                else:
+                    self._dibujar_region_skin(src, preview, w, h, 4, 20, 4, 12, 8, 20, espejo=True)
             else:
-                self._dibujar_region_skin(src, preview, w, h, 44, 20, 4, 12, 12, 8, espejo=True)
-
-            self._dibujar_region_skin(src, preview, w, h, 4, 20, 4, 12, 4, 20)
-            if moderna:
-                self._dibujar_region_skin(src, preview, w, h, 4, 36, 4, 12, 4, 20)
-
-            if moderna:
-                self._dibujar_region_skin(src, preview, w, h, 20, 52, 4, 12, 8, 20)
-                self._dibujar_region_skin(src, preview, w, h, 4, 52, 4, 12, 8, 20)
-            else:
-                self._dibujar_region_skin(src, preview, w, h, 4, 20, 4, 12, 8, 20, espejo=True)
+                self._dibujar_region_skin(src, preview, w, h, 24, 8, 8, 8, 4, 0)
+                self._dibujar_region_skin(src, preview, w, h, 56, 8, 8, 8, 4, 0)
+                self._dibujar_region_skin(src, preview, w, h, 32, 20, 8, 12, 4, 8)
+                if moderna:
+                    self._dibujar_region_skin(src, preview, w, h, 32, 36, 8, 12, 4, 8)
+                    self._dibujar_region_skin(src, preview, w, h, 44, 52, 4, 12, 0, 8)
+                    self._dibujar_region_skin(src, preview, w, h, 60, 52, 4, 12, 0, 8)
+                else:
+                    self._dibujar_region_skin(src, preview, w, h, 52, 20, 4, 12, 0, 8, espejo=True)
+                self._dibujar_region_skin(src, preview, w, h, 52, 20, 4, 12, 12, 8)
+                if moderna:
+                    self._dibujar_region_skin(src, preview, w, h, 52, 36, 4, 12, 12, 8)
+                    self._dibujar_region_skin(src, preview, w, h, 28, 52, 4, 12, 4, 20)
+                    self._dibujar_region_skin(src, preview, w, h, 12, 52, 4, 12, 4, 20)
+                else:
+                    self._dibujar_region_skin(src, preview, w, h, 12, 20, 4, 12, 4, 20, espejo=True)
+                self._dibujar_region_skin(src, preview, w, h, 12, 20, 4, 12, 8, 20)
+                if moderna:
+                    self._dibujar_region_skin(src, preview, w, h, 12, 36, 4, 12, 8, 20)
 
             self.preview_skin_img = preview
             self.canvas_skin.create_image(33, 52, image=self.preview_skin_img, anchor=tk.CENTER)
@@ -1372,17 +1790,21 @@ class MiMinecraftLauncherJava:
                     "Dimensiones no válidas",
                     f"La imagen mide {ancho}x{alto}.\n"
                     f"Eso parece una imagen normal/foto y no una textura desplegada de Minecraft.\n"
-                    f"Usa el botón Descargar de NameMC/Skindex para obtener un .png de 64x64 (o 64x32 / HD 128x128)."
+                    f"Usa el botón Descargar de NameMC/Skindex (o 'Bajar Nick') para obtener un .png de 64x64."
                 )
                 return
+
+            nombre_arch = os.path.basename(ruta)
+            ruta_gal = os.path.join(self.dir_galeria_skins, nombre_arch)
+            shutil.copy2(ruta, ruta_gal)
 
             destino = self._ruta_skin_instancia()
             os.makedirs(os.path.dirname(destino), exist_ok=True)
             shutil.copy2(ruta, destino)
             self.skin_activa = True
-            self.skin_nombre = os.path.basename(ruta)
-            self.actualizar_texto_skin()
+            self.skin_nombre = nombre_arch
             self.actualizar_preview_skin()
+            self.refrescar_galeria_skins()
             self.guardar_config()
         except Exception as e:
             messagebox.showerror("Error al cargar Skin", f"No se pudo leer la imagen:\n{e}")
@@ -1396,8 +1818,8 @@ class MiMinecraftLauncherJava:
                 os.remove(ruta_skin)
             except Exception:
                 pass
-        self.actualizar_texto_skin()
         self.actualizar_preview_skin()
+        self.refrescar_galeria_skins()
         self.guardar_config()
 
     def aplicar_skin_resource_pack(self, dir_instancia, version_base, activa):
@@ -1565,7 +1987,7 @@ class MiMinecraftLauncherJava:
                         return os.path.join(root_dir, exe_java)
         return None
 
-    # --- CALCULADORA Y RADAR (SOLO EDICIÓN PRIVADA) ---
+    # --- CALCULADORA Y RADAR ---
     def al_cambiar_mineral_radar(self, event=None):
         if self.ultima_dimension:
             self.preferencia_mineral_dim[self.ultima_dimension] = self.combo_mineral_radar.get()
@@ -1727,7 +2149,24 @@ class MiMinecraftLauncherJava:
             text=f"Posición ({dim_actual}): X:{px} Y:{py} Z:{pz} | {bioma}",
             foreground=FG_OK
         )
+        self.lbl_mini_pos.config(text=f"{dim_actual} | X:{px} Y:{py} Z:{pz}")
+
+        if self.var_alerta_sonora.get() and winsound and (time.time() - self.ultimo_beep > 4.0):
+            solo_exp = self.var_anti_xray.get()
+            for cat in ("Diamante", "Escombros (Netherite)", "Spawners"):
+                for vx, vy, vz, exp in minerales_scan.get(cat, []):
+                    if solo_exp and not exp:
+                        continue
+                    if math.dist((px, py, pz), (vx, vy, vz)) <= 10.0:
+                        self.ultimo_beep = time.time()
+                        threading.Thread(target=lambda: winsound.Beep(950, 110), daemon=True).start()
+                        break
+                else:
+                    continue
+                break
+
         self.actualizar_radar()
+        self.actualizar_info_waypoint()
 
     @staticmethod
     def _direccion_completa(px, py, pz, vx, vy, vz):
@@ -1780,20 +2219,24 @@ class MiMinecraftLauncherJava:
 
         if not candidatos:
             msg_extra = " expuestas en cuevas" if solo_expuestos else ""
-            self.lbl_resultado_radar.config(
-                text=f"No hay vetas reales{msg_extra} de '{filtro}' en un radio de ±18 bloques.",
-                foreground=FG_MUTED
-            )
+            msg = f"Sin vetas reales{msg_extra} de '{filtro}' (±18m)."
+            self.lbl_resultado_radar.config(text=msg, foreground=FG_MUTED)
+            self.lbl_mini_ores.config(text=msg, foreground=FG_MUTED)
             return
 
         lineas = [f"Objetivos reales más cercanos ({filtro}):\n"]
+        lineas_mini = [f"Filtro: {filtro}"]
         for i, (dist, cat, vx, vy, vz, exp) in enumerate(candidatos[:6], 1):
             dir_txt = self._direccion_completa(px, py, pz, vx, vy, vz)
             etiqueta = f"[{cat[:4]}] " if filtro == "Todos" else ""
             marca = " [Cueva]" if exp else ""
-            lineas.append(f"{i}. {etiqueta}X:{vx:>4} Y:{vy:>3} Z:{vz:>4} | {dist:>4}m | {dir_txt}{marca}")
+            texto_l = f"{i}. {etiqueta}X:{vx:>4} Y:{vy:>3} Z:{vz:>4} | {dist:>4}m | {dir_txt}{marca}"
+            lineas.append(texto_l)
+            if i <= 3:
+                lineas_mini.append(f"{i}. {vx},{vy},{vz} ({dist}m) {dir_txt}")
 
         self.lbl_resultado_radar.config(text="\n".join(lineas), foreground=FG_TEXT)
+        self.lbl_mini_ores.config(text="\n".join(lineas_mini), foreground=FG_TEXT)
 
     # --- MODS POR INSTANCIA Y VERSIÓN ---
     def abrir_carpeta_mods(self):
@@ -2269,7 +2712,7 @@ class MiMinecraftLauncherJava:
                 "jvmArguments": jvm_args,
                 "gameDirectory": dir_inst,
                 "launcherName": "JLauncher",
-                "launcherVersion": "2.0"
+                "launcherVersion": "3.0"
             }
             if ruta_java:
                 opciones["executablePath"] = ruta_java
@@ -2283,11 +2726,11 @@ class MiMinecraftLauncherJava:
             self.actualizar_estado("Juego en ejecución")
             self.root.after(0, lambda: self.boton_jugar.config(state=tk.NORMAL))
 
-            import time
             inicio = time.time()
             creationflags = subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0
             resultado = subprocess.run(
                 comando,
+                cwd=dir_inst,
                 creationflags=creationflags,
                 capture_output=True,
                 text=True
