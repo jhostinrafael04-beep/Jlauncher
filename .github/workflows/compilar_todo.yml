@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       nueva_version_mc:
-        description: 'Versión moderna extra a compilar (ej. 26.4). Déjalo vacío para detectar la última.'
+        description: 'Versión moderna específica (ej. 26.4). Vacío = 26.3 + última de Mojang.'
         required: false
         default: ''
 
@@ -112,12 +112,11 @@ jobs:
             !mod-fabric/build/libs/*-sources.jar
 
   verificar-version-moderna:
-    name: Verificar última versión de Minecraft
+    name: Verificar versiones modernas de Minecraft
     runs-on: ubuntu-latest
     outputs:
-      mc_version: ${{ steps.check.outputs.mc_version }}
+      mc_list: ${{ steps.check.outputs.mc_list }}
       loader_version: ${{ steps.check.outputs.loader_version }}
-      should_build: ${{ steps.check.outputs.should_build }}
     steps:
       - name: Consultar Mojang, Fabric y Releases
         id: check
@@ -135,16 +134,14 @@ jobs:
               with urllib.request.urlopen(req, timeout=15) as r:
                   return json.loads(r.read().decode("utf-8"))
 
-          mc_ver = os.environ.get("INPUT_MC", "").strip()
-          if not mc_ver:
-              mc_ver = "26.3"
-              try:
-                  manifest = get_json("https://piston-meta.mojang.com/mc/game/version_manifest_v2.json")
-                  latest = manifest.get("latest", {}).get("release", "")
-                  if latest and latest.split(".")[0].isdigit() and int(latest.split(".")[0]) >= 26:
-                      mc_ver = latest
-              except Exception:
-                  pass
+          latest_mc = ""
+          try:
+              manifest = get_json("https://piston-meta.mojang.com/mc/game/version_manifest_v2.json")
+              cand = manifest.get("latest", {}).get("release", "")
+              if cand and cand.split(".")[0].isdigit() and int(cand.split(".")[0]) >= 26:
+                  latest_mc = cand
+          except Exception:
+              pass
 
           loader_ver = "0.20.1"
           try:
@@ -156,35 +153,48 @@ jobs:
           except Exception:
               pass
 
-          should_build = "true"
-          if os.environ.get("EVENTO") == "schedule":
-              try:
-                  rel = get_json(
-                      f"https://api.github.com/repos/{os.environ['REPO']}/releases/tags/ultima-compilacion",
-                      headers={
-                          "User-Agent": "GitHub-Actions",
-                          "Authorization": f"Bearer {os.environ['GH_TOKEN']}",
-                          "Accept": "application/vnd.github+json"
-                      }
-                  )
-                  assets = [a.get("name", "") for a in rel.get("assets", [])]
-                  if any(f"-mc{mc_ver}.jar" in name for name in assets):
-                      should_build = "false"
-              except Exception:
-                  pass
+          input_mc = os.environ.get("INPUT_MC", "").strip()
+          evento = os.environ.get("EVENTO", "")
+
+          if input_mc:
+              mc_list = [input_mc]
+          elif evento == "schedule":
+              mc_list = []
+              if latest_mc:
+                  try:
+                      rel = get_json(
+                          f"https://api.github.com/repos/{os.environ['REPO']}/releases/tags/ultima-compilacion",
+                          headers={
+                              "User-Agent": "GitHub-Actions",
+                              "Authorization": f"Bearer {os.environ['GH_TOKEN']}",
+                              "Accept": "application/vnd.github+json"
+                          }
+                      )
+                      assets = [a.get("name", "") for a in rel.get("assets", [])]
+                      if not any(f"-mc{latest_mc}.jar" in name for name in assets):
+                          mc_list = [latest_mc]
+                  except Exception:
+                      mc_list = [latest_mc]
+          else:
+              mc_list = ["26.3"]
+              if latest_mc and latest_mc not in mc_list:
+                  mc_list.append(latest_mc)
 
           with open(os.environ["GITHUB_OUTPUT"], "a") as out:
-              out.write(f"mc_version={mc_ver}\n")
+              out.write(f"mc_list={json.dumps(mc_list)}\n")
               out.write(f"loader_version={loader_ver}\n")
-              out.write(f"should_build={should_build}\n")
-          print(f"Target MC: {mc_ver} | Loader: {loader_ver} | Build: {should_build}")
+          print(f"Lista MC: {mc_list} | Loader: {loader_ver}")
           EOF
 
   compilar-mod-moderno:
     needs: verificar-version-moderna
-    if: needs.verificar-version-moderna.outputs.should_build == 'true'
-    name: Compilar Mod Moderno (${{ needs.verificar-version-moderna.outputs.mc_version }})
+    if: needs.verificar-version-moderna.outputs.mc_list != '[]'
+    name: Compilar Mod Moderno (${{ matrix.mc }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        mc: ${{ fromJson(needs.verificar-version-moderna.outputs.mc_list) }}
 
     steps:
       - name: Descargar codigo
@@ -201,12 +211,12 @@ jobs:
         with:
           gradle-version: '9.8.0'
 
-      - name: Compilar Mod para Minecraft ${{ needs.verificar-version-moderna.outputs.mc_version }}
+      - name: Compilar Mod para Minecraft ${{ matrix.mc }}
         working-directory: ./mod-fabric-moderno
         run: |
           set -o pipefail
-          gradle build \
-            -Pminecraft_version=${{ needs.verificar-version-moderna.outputs.mc_version }} \
+          gradle build --no-daemon \
+            -Pminecraft_version=${{ matrix.mc }} \
             -Ploader_version=${{ needs.verificar-version-moderna.outputs.loader_version }} \
             2>&1 | tee ../build_moderno.log
 
@@ -223,7 +233,7 @@ jobs:
         if: failure()
         env:
           GH_TOKEN: ${{ github.token }}
-          MC_VER: ${{ needs.verificar-version-moderna.outputs.mc_version }}
+          MC_VER: ${{ matrix.mc }}
         run: |
           python3 - << 'EOF'
           import os, subprocess
@@ -234,7 +244,7 @@ jobs:
               with open("build_moderno.log", "r", encoding="utf-8", errors="ignore") as f:
                   for linea in f:
                       low = linea.lower()
-                      if any(p in low for p in ("error:", "cannot find symbol", "incompatible types", "mixin", "failed", "what went wrong")):
+                      if any(p in low for p in ("error:", "cannot find symbol", "incompatible types", "mixin", "failed to", "exception", "caused by", "what went wrong")):
                           lineas_error.append(linea.rstrip())
 
           resumen = "\n".join(lineas_error[:25]) or "Revisa el registro completo en la pestaña Actions."
@@ -242,13 +252,12 @@ jobs:
           cuerpo = (
               f"El compilador automático falló al intentar adaptar **MiXray** a **Minecraft {mc}**.\n\n"
               f"### Qué cambió / errores detectados:\n```text\n{resumen}\n```\n\n"
-              f"Copia este mensaje en el chat para corregir la clase afectada."
+              f"Copia este mensaje en el chat para corregir la clase o versión de Fabric Loom afectada."
           )
 
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as s:
               s.write(f"## ⚠️ {titulo}\n```text\n{resumen}\n```\n")
 
-          # Evita duplicar el aviso si ya existe un Issue abierto para esta versión
           check = subprocess.run(
               ["gh", "issue", "list", "--state", "open", "--search", f'"{titulo}" in:title', "--json", "number"],
               capture_output=True, text=True
