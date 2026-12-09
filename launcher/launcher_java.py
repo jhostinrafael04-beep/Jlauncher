@@ -138,7 +138,7 @@ class MiMinecraftLauncherJava:
     def __init__(self, root):
         self.root = root
         self.root.title("Mi Launcher - Minecraft Java")
-        self.root.geometry("515x600")
+        self.root.geometry("520x635")
         self.root.resizable(False, False)
 
         import sys
@@ -157,6 +157,7 @@ class MiMinecraftLauncherJava:
         self.ultima_pos = None
         self.minerales_en_vivo = {}
         self.ultima_dimension = None
+        self.preview_skin_img = None
         self.preferencia_mineral_dim = {
             "Overworld": "Diamante",
             "Nether": "Escombros (Netherite)",
@@ -182,7 +183,7 @@ class MiMinecraftLauncherJava:
             "usuario": "JugadorLocal",
             "version": "1.20.1",
             "ram": "2G",
-            "usar_fabric": True,
+            "cargador": "Fabric",
             "auto_mixray": True,
             "puerto": "25599",
             "mineral_radar": "Diamante",
@@ -197,7 +198,7 @@ class MiMinecraftLauncherJava:
             "usuario": self.entrada_usuario.get().strip(),
             "version": self.combo_version.get().strip(),
             "ram": self.combo_ram.get().strip(),
-            "usar_fabric": self.usar_fabric.get(),
+            "cargador": self.combo_cargador.get(),
             "auto_mixray": self.var_auto_mixray.get(),
             "puerto": self.entrada_puerto.get().strip(),
             "mineral_radar": self.combo_mineral_radar.get(),
@@ -250,7 +251,7 @@ class MiMinecraftLauncherJava:
         notebook.add(tab_radar, text="  Radar en Vivo  ")
 
         # --- PESTAÑA 1: LANZADOR ---
-        ttk.Label(tab_jugar, text="Configuración del Perfil", font=("Segoe UI", 12, "bold")).pack(pady=(0, 10))
+        ttk.Label(tab_jugar, text="Configuración del Perfil", font=("Segoe UI", 12, "bold")).pack(pady=(0, 8))
 
         ttk.Label(tab_jugar, text="Nombre de usuario:").pack(anchor=tk.W)
         self.entrada_usuario = ttk.Entry(tab_jugar, width=35)
@@ -261,7 +262,7 @@ class MiMinecraftLauncherJava:
         marco_opciones.pack(fill=tk.X, pady=(0, 8))
 
         col_ver = ttk.Frame(marco_opciones)
-        col_ver.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(0, 8))
+        col_ver.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(0, 6))
         ttk.Label(col_ver, text="Versión:").pack(anchor=tk.W)
         versiones_respaldo = ["26.4", "26.3", "26.2", "26.1", "1.21.11", "1.21.4", "1.20.1"]
         self.combo_version = ttk.Combobox(col_ver, values=versiones_respaldo, state="normal")
@@ -270,38 +271,58 @@ class MiMinecraftLauncherJava:
         self.combo_version.pack(fill=tk.X, pady=(2, 0))
 
         col_ram = ttk.Frame(marco_opciones)
-        col_ram.pack(side=tk.RIGHT, fill=tk.X, expand=True, padx=(8, 0))
-        ttk.Label(col_ram, text="Memoria RAM:").pack(anchor=tk.W)
+        col_ram.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(4, 6))
+        ttk.Label(col_ram, text="RAM:").pack(anchor=tk.W)
         opciones_ram = ["1G", "2G", "3G", "4G", "6G", "8G"]
-        self.combo_ram = ttk.Combobox(col_ram, values=opciones_ram, state="readonly")
+        self.combo_ram = ttk.Combobox(col_ram, values=opciones_ram, state="readonly", width=7)
         self.combo_ram.set(self.config.get("ram", "2G"))
         self.combo_ram.pack(fill=tk.X, pady=(2, 0))
 
-        self.usar_fabric = tk.BooleanVar(value=self.config.get("usar_fabric", True))
-        ttk.Checkbutton(
-            tab_jugar,
-            text="Usar Fabric (necesario para activar tus mods)",
-            variable=self.usar_fabric
-        ).pack(anchor=tk.W, pady=(2, 2))
+        col_loader = ttk.Frame(marco_opciones)
+        col_loader.pack(side=tk.RIGHT, fill=tk.X, expand=True, padx=(4, 0))
+        ttk.Label(col_loader, text="Cargador (Mods):").pack(anchor=tk.W)
+        cargador_def = "Fabric" if self.config.get("usar_fabric", True) else "Vanilla"
+        cargador_ini = self.config.get("cargador", cargador_def)
+        self.combo_cargador = ttk.Combobox(col_loader, values=["Fabric", "Forge", "Vanilla"], state="readonly", width=10)
+        self.combo_cargador.set(cargador_ini if cargador_ini in ("Fabric", "Forge", "Vanilla") else "Fabric")
+        self.combo_cargador.pack(fill=tk.X, pady=(2, 0))
 
         self.var_auto_mixray = tk.BooleanVar(value=self.config.get("auto_mixray", True))
         ttk.Checkbutton(
             tab_jugar,
-            text="Auto-descargar / actualizar MiXray compatible al jugar",
+            text="Auto-descargar / actualizar MiXray compatible al jugar (Fabric)",
             variable=self.var_auto_mixray
-        ).pack(anchor=tk.W, pady=(0, 8))
+        ).pack(anchor=tk.W, pady=(2, 8))
 
-        # Selector de Skin (.png del PC)
+        # --- BLOQUE DE SKIN + VISTA PREVIA ---
         self.skin_activa = bool(self.config.get("skin_activa", False)) and os.path.exists(self.ruta_skin_local)
         self.skin_nombre = self.config.get("skin_nombre", "") if self.skin_activa else ""
 
-        marco_skin = ttk.Frame(tab_jugar)
+        marco_skin = ttk.LabelFrame(tab_jugar, text="Apariencia / Skin (.png de 64x64)", padding=(10, 6))
         marco_skin.pack(fill=tk.X, pady=(0, 10))
-        ttk.Button(marco_skin, text="Elegir Skin (.png)", command=self.elegir_skin_png).pack(side=tk.LEFT)
-        ttk.Button(marco_skin, text="Quitar Skin", command=self.quitar_skin).pack(side=tk.LEFT, padx=(6, 8))
-        self.lbl_skin = ttk.Label(marco_skin, text="", foreground="#1a4d2e" if self.skin_activa else "gray")
-        self.lbl_skin.pack(side=tk.LEFT, fill=tk.X, expand=True)
+
+        col_skin_izq = ttk.Frame(marco_skin)
+        col_skin_izq.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+
+        fila_btns_skin = ttk.Frame(col_skin_izq)
+        fila_btns_skin.pack(anchor=tk.W, pady=(4, 6))
+        ttk.Button(fila_btns_skin, text="Elegir Skin (.png)", command=self.elegir_skin_png).pack(side=tk.LEFT)
+        ttk.Button(fila_btns_skin, text="Quitar Skin", command=self.quitar_skin).pack(side=tk.LEFT, padx=(6, 0))
+
+        self.lbl_skin = ttk.Label(col_skin_izq, text="", wraplength=320, justify=tk.LEFT)
+        self.lbl_skin.pack(anchor=tk.W, pady=(2, 0))
         self.actualizar_texto_skin()
+
+        self.canvas_skin = tk.Canvas(
+            marco_skin,
+            width=66,
+            height=104,
+            bg="#e9edf2",
+            highlightthickness=1,
+            highlightbackground="#b8c0cc"
+        )
+        self.canvas_skin.pack(side=tk.RIGHT, padx=(10, 2))
+        self.actualizar_preview_skin()
 
         self.etiqueta_estado = ttk.Label(tab_jugar, text="Listo para jugar", foreground="gray")
         self.etiqueta_estado.pack(anchor=tk.W)
@@ -425,13 +446,102 @@ class MiMinecraftLauncherJava:
         )
         self.lbl_resultado_radar.pack(fill=tk.BOTH, expand=True, pady=(6, 0))
 
-    # --- GESTOR DE SKIN (.PNG) ---
+    # --- GESTOR Y VISTA PREVIA DE SKIN (.PNG) ---
     def actualizar_texto_skin(self):
         if self.skin_activa and self.skin_nombre:
-            nombre = self.skin_nombre if len(self.skin_nombre) <= 22 else self.skin_nombre[:19] + "..."
-            self.lbl_skin.config(text=f"Skin: {nombre}", foreground="#1a4d2e")
+            nombre = self.skin_nombre if len(self.skin_nombre) <= 28 else self.skin_nombre[:25] + "..."
+            self.lbl_skin.config(
+                text=f"Activa: {nombre}\nSe aplicará automáticamente al iniciar.",
+                foreground="#1a4d2e"
+            )
         else:
-            self.lbl_skin.config(text="Skin: Por defecto", foreground="gray")
+            self.lbl_skin.config(
+                text="Skin: Por defecto.\nDescarga una textura plana de 64x64 para previsualizarla.",
+                foreground="gray"
+            )
+
+    def _leer_pixel_hex(self, src, sx, sy):
+        try:
+            if src.transparency_get(sx, sy):
+                return None
+            val = src.get(sx, sy)
+            if isinstance(val, str):
+                partes = val.split()
+                r, g, b = int(partes[0]), int(partes[1]), int(partes[2])
+            else:
+                r, g, b = int(val[0]), int(val[1]), int(val[2])
+            return f"#{r:02x}{g:02x}{b:02x}"
+        except Exception:
+            return None
+
+    def _dibujar_region_skin(self, src, preview, w, h, u0, v0, ancho, alto, dx0, dy0, espejo=False):
+        escala_u = w / 64.0
+        escala_v = h / (64.0 if h >= w else 32.0)
+        escala_px = 3
+
+        for dy in range(alto):
+            for dx in range(ancho):
+                u = u0 + ((ancho - 1 - dx) if espejo else dx)
+                v = v0 + dy
+                sx = min(w - 1, int(u * escala_u))
+                sy = min(h - 1, int(v * escala_v))
+                color = self._leer_pixel_hex(src, sx, sy)
+                if color:
+                    px = (dx0 + dx) * escala_px
+                    py = (dy0 + dy) * escala_px
+                    preview.put(color, to=(px, py, px + escala_px, py + escala_px))
+
+    def actualizar_preview_skin(self):
+        self.canvas_skin.delete("all")
+        if not self.skin_activa or not os.path.exists(self.ruta_skin_local):
+            self.preview_skin_img = None
+            self.canvas_skin.create_text(33, 52, text="Sin\nskin", fill="#6c757d", font=("Segoe UI", 9), justify=tk.CENTER)
+            return
+
+        try:
+            src = tk.PhotoImage(file=self.ruta_skin_local)
+            w, h = src.width(), src.height()
+            preview = tk.PhotoImage(width=48, height=96)
+            moderna = (h >= w)
+
+            # Cabeza (8x8)
+            self._dibujar_region_skin(src, preview, w, h, 8, 8, 8, 8, 4, 0)
+            self._dibujar_region_skin(src, preview, w, h, 40, 8, 8, 8, 4, 0)
+
+            # Torso (8x12)
+            self._dibujar_region_skin(src, preview, w, h, 20, 20, 8, 12, 4, 8)
+            if moderna:
+                self._dibujar_region_skin(src, preview, w, h, 20, 36, 8, 12, 4, 8)
+
+            # Brazo derecho (izquierda en pantalla)
+            self._dibujar_region_skin(src, preview, w, h, 44, 20, 4, 12, 0, 8)
+            if moderna:
+                self._dibujar_region_skin(src, preview, w, h, 44, 36, 4, 12, 0, 8)
+
+            # Brazo izquierdo (derecha en pantalla)
+            if moderna:
+                self._dibujar_region_skin(src, preview, w, h, 36, 52, 4, 12, 12, 8)
+                self._dibujar_region_skin(src, preview, w, h, 52, 52, 4, 12, 12, 8)
+            else:
+                self._dibujar_region_skin(src, preview, w, h, 44, 20, 4, 12, 12, 8, espejo=True)
+
+            # Pierna derecha (izquierda en pantalla)
+            self._dibujar_region_skin(src, preview, w, h, 4, 20, 4, 12, 4, 20)
+            if moderna:
+                self._dibujar_region_skin(src, preview, w, h, 4, 36, 4, 12, 4, 20)
+
+            # Pierna izquierda (derecha en pantalla)
+            if moderna:
+                self._dibujar_region_skin(src, preview, w, h, 20, 52, 4, 12, 8, 20)
+                self._dibujar_region_skin(src, preview, w, h, 4, 52, 4, 12, 8, 20)
+            else:
+                self._dibujar_region_skin(src, preview, w, h, 4, 20, 4, 12, 8, 20, espejo=True)
+
+            self.preview_skin_img = preview
+            self.canvas_skin.create_image(33, 52, image=self.preview_skin_img, anchor=tk.CENTER)
+        except Exception:
+            self.preview_skin_img = None
+            self.canvas_skin.create_text(33, 52, text="Vista\nerror", fill="red", font=("Segoe UI", 8), justify=tk.CENTER)
 
     def elegir_skin_png(self):
         ruta = filedialog.askopenfilename(
@@ -450,7 +560,9 @@ class MiMinecraftLauncherJava:
             if ancho < 64 or (ancho != alto and ancho != alto * 2):
                 messagebox.showwarning(
                     "Dimensiones no válidas",
-                    f"La imagen mide {ancho}x{alto}.\nUna skin de Minecraft debe medir 64x64 (o 64x32 / HD 128x128)."
+                    f"La imagen mide {ancho}x{alto}.\n"
+                    f"Eso parece una imagen normal/foto y no una textura desplegada de Minecraft.\n"
+                    f"Usa el botón Descargar de NameMC/Skindex para obtener un .png de 64x64 (o 64x32 / HD 128x128)."
                 )
                 return
 
@@ -458,6 +570,7 @@ class MiMinecraftLauncherJava:
             self.skin_activa = True
             self.skin_nombre = os.path.basename(ruta)
             self.actualizar_texto_skin()
+            self.actualizar_preview_skin()
             self.guardar_config()
         except Exception as e:
             messagebox.showerror("Error al cargar Skin", f"No se pudo leer la imagen:\n{e}")
@@ -471,6 +584,7 @@ class MiMinecraftLauncherJava:
             except Exception:
                 pass
         self.actualizar_texto_skin()
+        self.actualizar_preview_skin()
         self.guardar_config()
 
     def aplicar_skin_resource_pack(self, version_base, activa):
@@ -484,7 +598,6 @@ class MiMinecraftLauncherJava:
             self._actualizar_options_txt_pack(id_pack, habilitar=False)
             return
 
-        # Lee el .jar oficial de la versión para obtener pack_format y rutas exactas de skins
         mcmeta = {"pack": {"pack_format": 34, "description": "Skin Personalizada"}}
         rutas_texturas = []
         ruta_jar = os.path.join(self.directorio_juego, "versions", version_base, f"{version_base}.jar")
@@ -815,6 +928,45 @@ class MiMinecraftLauncherJava:
         else:
             subprocess.Popen(["xdg-open", ruta_mods_ver])
 
+    def verificar_mods_compatibles(self, version_base, cargador):
+        if cargador == "Vanilla":
+            return True
+        carpeta = os.path.join(self.directorio_juego, "mods", version_base)
+        if not os.path.isdir(carpeta):
+            return True
+
+        incompatibles = []
+        for archivo in os.listdir(carpeta):
+            if not archivo.lower().endswith(".jar"):
+                continue
+            ruta_jar = os.path.join(carpeta, archivo)
+            try:
+                with zipfile.ZipFile(ruta_jar, "r") as zf:
+                    nombres = set(zf.namelist())
+                    es_fabric = "fabric.mod.json" in nombres
+                    es_neoforge = "META-INF/neoforge.mods.toml" in nombres
+                    es_forge = "META-INF/mods.toml" in nombres or "mcmod.info" in nombres
+
+                    if cargador == "Fabric" and not es_fabric and (es_forge or es_neoforge):
+                        tipo = "NeoForge" if es_neoforge else "Forge"
+                        incompatibles.append(f"• {archivo} (es de {tipo})")
+                    elif cargador == "Forge" and not es_forge and (es_fabric or es_neoforge):
+                        tipo = "NeoForge" if es_neoforge else "Fabric"
+                        incompatibles.append(f"• {archivo} (es de {tipo})")
+            except Exception:
+                pass
+
+        if incompatibles:
+            lista = "\n".join(incompatibles[:6])
+            return messagebox.askyesno(
+                "Mods incompatibles detectados",
+                f"Tienes seleccionado el cargador {cargador}, pero en mods/{version_base}/ hay archivos de otro cargador:\n\n"
+                f"{lista}\n\n"
+                f"Si cambias el selector 'Cargador' a Forge/Fabric según corresponda, funcionarán.\n"
+                f"¿Deseas continuar de todos modos?"
+            )
+        return True
+
     def _peticion_privada_release(self, token):
         url_api = (
             "https://" + "api." + "github.com/repos/"
@@ -870,7 +1022,6 @@ class MiMinecraftLauncherJava:
                     elegido = a
                     break
 
-            # Para versiones modernas 26.x+ (ej. 26.3.1 o 26.4), usa el último mc26.*.jar si aún no salió el exacto
             if not elegido and version_base.split(".")[0].isdigit() and int(version_base.split(".")[0]) >= 26:
                 modernos = [a for a in assets_jar if "-mc2" in a["name"] or "-mc3" in a["name"]]
                 if modernos:
@@ -1119,6 +1270,7 @@ class MiMinecraftLauncherJava:
         usuario = self.entrada_usuario.get().strip()
         version = self.combo_version.get().strip()
         ram = self.combo_ram.get().strip()
+        cargador = self.combo_cargador.get()
         puerto_txt = self.entrada_puerto.get().strip()
         puerto = puerto_txt if puerto_txt.isdigit() else "25599"
         auto_mixray = self.var_auto_mixray.get()
@@ -1128,16 +1280,19 @@ class MiMinecraftLauncherJava:
             messagebox.showwarning("Datos incompletos", "Ingresa un nombre de usuario y una versión.")
             return
 
+        if not self.verificar_mods_compatibles(version, cargador):
+            return
+
         self.guardar_config()
         self.boton_jugar.config(state=tk.DISABLED)
         hilo = threading.Thread(
             target=self.instalar_y_lanzar,
-            args=(usuario, version, ram, puerto, auto_mixray, skin_activa),
+            args=(usuario, version, ram, cargador, puerto, auto_mixray, skin_activa),
             daemon=True
         )
         hilo.start()
 
-    def instalar_y_lanzar(self, usuario, version_base, ram, puerto, auto_mixray, skin_activa):
+    def instalar_y_lanzar(self, usuario, version_base, ram, cargador, puerto, auto_mixray, skin_activa):
         callback = {
             "setStatus": self.actualizar_estado,
             "setProgress": self.actualizar_progreso,
@@ -1147,7 +1302,7 @@ class MiMinecraftLauncherJava:
         try:
             version_a_lanzar = version_base
 
-            if self.usar_fabric.get():
+            if cargador == "Fabric":
                 if auto_mixray:
                     self.actualizar_estado(f"Buscando actualización de MiXray para {version_base}...")
                     self.sincronizar_mixray_desde_release(version_base)
@@ -1174,6 +1329,42 @@ class MiMinecraftLauncherJava:
                         if "fabric-loader" in v["id"] and v["id"].endswith(version_base):
                             version_a_lanzar = v["id"]
                             break
+
+            elif cargador == "Forge":
+                self.actualizar_estado(f"Sincronizando mods Forge de {version_base}...")
+                self.sincronizar_mods_version(version_base)
+
+                version_a_lanzar = None
+                versiones_instaladas = minecraft_launcher_lib.utils.get_installed_versions(self.directorio_juego)
+                for v in versiones_instaladas:
+                    if "forge" in v["id"].lower() and v["id"].startswith(version_base):
+                        version_a_lanzar = v["id"]
+                        break
+
+                if not version_a_lanzar:
+                    self.actualizar_estado(f"Buscando Forge para {version_base}...")
+                    forge_ver = minecraft_launcher_lib.forge.find_forge_version(version_base)
+                    if not forge_ver:
+                        raise Exception(
+                            f"No hay una versión oficial de Forge para Minecraft {version_base}.\n"
+                            f"Para esa versión usa Fabric o prueba con una versión compatible con Forge (ej. 1.20.1)."
+                        )
+                    if not minecraft_launcher_lib.forge.supports_automatic_install(forge_ver):
+                        raise Exception(f"Forge {forge_ver} no soporta instalación automática en este sistema.")
+                    self.actualizar_estado(f"Instalando Forge {forge_ver}...")
+                    minecraft_launcher_lib.forge.install_forge_version(
+                        forge_ver,
+                        self.directorio_juego,
+                        callback=callback
+                    )
+                    versiones_instaladas = minecraft_launcher_lib.utils.get_installed_versions(self.directorio_juego)
+                    for v in versiones_instaladas:
+                        if "forge" in v["id"].lower() and v["id"].startswith(version_base):
+                            version_a_lanzar = v["id"]
+                            break
+                    if not version_a_lanzar:
+                        version_a_lanzar = forge_ver
+
             else:
                 self.actualizar_estado(f"Verificando Minecraft Vanilla {version_base}...")
                 minecraft_launcher_lib.install.install_minecraft_version(
