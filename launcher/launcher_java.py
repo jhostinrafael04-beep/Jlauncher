@@ -4,12 +4,14 @@ import os
 import re
 import shutil
 import socket
+import struct
 import subprocess
 import threading
 import urllib.request
 import uuid
+import zipfile
 import tkinter as tk
-from tkinter import ttk, messagebox
+from tkinter import ttk, messagebox, filedialog
 import minecraft_launcher_lib
 import updater
 
@@ -136,7 +138,7 @@ class MiMinecraftLauncherJava:
     def __init__(self, root):
         self.root = root
         self.root.title("Mi Launcher - Minecraft Java")
-        self.root.geometry("515x555")
+        self.root.geometry("515x600")
         self.root.resizable(False, False)
 
         import sys
@@ -147,12 +149,13 @@ class MiMinecraftLauncherJava:
 
         self.directorio_juego = os.path.join(base_dir, "mi_minecraft")
         self.archivo_config = os.path.join(self.directorio_juego, "launcher_config.json")
+        self.ruta_skin_local = os.path.join(self.directorio_juego, "skin_personalizada.png")
         os.makedirs(self.directorio_juego, exist_ok=True)
         os.makedirs(os.path.join(self.directorio_juego, "mods"), exist_ok=True)
 
         self.sock_udp = None
-        self.ultima_pos = None          # (px, py, pz, dim_raw, bioma)
-        self.minerales_en_vivo = {}     # {"Diamante": [(x, y, z, exp), ...], ...}
+        self.ultima_pos = None
+        self.minerales_en_vivo = {}
         self.ultima_dimension = None
         self.preferencia_mineral_dim = {
             "Overworld": "Diamante",
@@ -180,10 +183,13 @@ class MiMinecraftLauncherJava:
             "version": "1.20.1",
             "ram": "2G",
             "usar_fabric": True,
+            "auto_mixray": True,
             "puerto": "25599",
             "mineral_radar": "Diamante",
             "solo_capa": False,
-            "anti_xray": False
+            "anti_xray": False,
+            "skin_activa": False,
+            "skin_nombre": ""
         }
 
     def guardar_config(self):
@@ -192,10 +198,13 @@ class MiMinecraftLauncherJava:
             "version": self.combo_version.get().strip(),
             "ram": self.combo_ram.get().strip(),
             "usar_fabric": self.usar_fabric.get(),
+            "auto_mixray": self.var_auto_mixray.get(),
             "puerto": self.entrada_puerto.get().strip(),
             "mineral_radar": self.combo_mineral_radar.get(),
             "solo_capa": self.var_solo_capa.get(),
-            "anti_xray": self.var_anti_xray.get()
+            "anti_xray": self.var_anti_xray.get(),
+            "skin_activa": self.skin_activa,
+            "skin_nombre": self.skin_nombre
         }
         with open(self.archivo_config, "w", encoding="utf-8") as f:
             json.dump(datos, f, indent=4)
@@ -232,24 +241,24 @@ class MiMinecraftLauncherJava:
         notebook = ttk.Notebook(self.root)
         notebook.pack(fill=tk.BOTH, expand=True, padx=10, pady=(4, 10))
 
-        tab_jugar = ttk.Frame(notebook, padding="15")
-        tab_calc = ttk.Frame(notebook, padding="15")
-        tab_radar = ttk.Frame(notebook, padding="15")
+        tab_jugar = ttk.Frame(notebook, padding="14")
+        tab_calc = ttk.Frame(notebook, padding="14")
+        tab_radar = ttk.Frame(notebook, padding="14")
 
         notebook.add(tab_jugar, text="  Lanzador Java  ")
         notebook.add(tab_calc, text="  Calculadora  ")
         notebook.add(tab_radar, text="  Radar en Vivo  ")
 
         # --- PESTAÑA 1: LANZADOR ---
-        ttk.Label(tab_jugar, text="Configuración del Perfil", font=("Segoe UI", 12, "bold")).pack(pady=(0, 12))
+        ttk.Label(tab_jugar, text="Configuración del Perfil", font=("Segoe UI", 12, "bold")).pack(pady=(0, 10))
 
         ttk.Label(tab_jugar, text="Nombre de usuario:").pack(anchor=tk.W)
         self.entrada_usuario = ttk.Entry(tab_jugar, width=35)
         self.entrada_usuario.insert(0, self.config.get("usuario", "JugadorLocal"))
-        self.entrada_usuario.pack(fill=tk.X, pady=(2, 10))
+        self.entrada_usuario.pack(fill=tk.X, pady=(2, 8))
 
         marco_opciones = ttk.Frame(tab_jugar)
-        marco_opciones.pack(fill=tk.X, pady=(0, 10))
+        marco_opciones.pack(fill=tk.X, pady=(0, 8))
 
         col_ver = ttk.Frame(marco_opciones)
         col_ver.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(0, 8))
@@ -273,16 +282,35 @@ class MiMinecraftLauncherJava:
             tab_jugar,
             text="Usar Fabric (necesario para activar tus mods)",
             variable=self.usar_fabric
-        ).pack(anchor=tk.W, pady=(5, 12))
+        ).pack(anchor=tk.W, pady=(2, 2))
+
+        self.var_auto_mixray = tk.BooleanVar(value=self.config.get("auto_mixray", True))
+        ttk.Checkbutton(
+            tab_jugar,
+            text="Auto-descargar / actualizar MiXray compatible al jugar",
+            variable=self.var_auto_mixray
+        ).pack(anchor=tk.W, pady=(0, 8))
+
+        # Selector de Skin (.png del PC)
+        self.skin_activa = bool(self.config.get("skin_activa", False)) and os.path.exists(self.ruta_skin_local)
+        self.skin_nombre = self.config.get("skin_nombre", "") if self.skin_activa else ""
+
+        marco_skin = ttk.Frame(tab_jugar)
+        marco_skin.pack(fill=tk.X, pady=(0, 10))
+        ttk.Button(marco_skin, text="Elegir Skin (.png)", command=self.elegir_skin_png).pack(side=tk.LEFT)
+        ttk.Button(marco_skin, text="Quitar Skin", command=self.quitar_skin).pack(side=tk.LEFT, padx=(6, 8))
+        self.lbl_skin = ttk.Label(marco_skin, text="", foreground="#1a4d2e" if self.skin_activa else "gray")
+        self.lbl_skin.pack(side=tk.LEFT, fill=tk.X, expand=True)
+        self.actualizar_texto_skin()
 
         self.etiqueta_estado = ttk.Label(tab_jugar, text="Listo para jugar", foreground="gray")
         self.etiqueta_estado.pack(anchor=tk.W)
 
         self.barra_progreso = ttk.Progressbar(tab_jugar, orient=tk.HORIZONTAL, mode="determinate")
-        self.barra_progreso.pack(fill=tk.X, pady=(5, 12))
+        self.barra_progreso.pack(fill=tk.X, pady=(4, 10))
 
         marco_botones = ttk.Frame(tab_jugar)
-        marco_botones.pack(fill=tk.X, pady=(0, 8))
+        marco_botones.pack(fill=tk.X, pady=(0, 6))
 
         self.boton_jugar = ttk.Button(marco_botones, text="JUGAR", command=self.iniciar_proceso_juego)
         self.boton_jugar.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(0, 5))
@@ -397,6 +425,160 @@ class MiMinecraftLauncherJava:
         )
         self.lbl_resultado_radar.pack(fill=tk.BOTH, expand=True, pady=(6, 0))
 
+    # --- GESTOR DE SKIN (.PNG) ---
+    def actualizar_texto_skin(self):
+        if self.skin_activa and self.skin_nombre:
+            nombre = self.skin_nombre if len(self.skin_nombre) <= 22 else self.skin_nombre[:19] + "..."
+            self.lbl_skin.config(text=f"Skin: {nombre}", foreground="#1a4d2e")
+        else:
+            self.lbl_skin.config(text="Skin: Por defecto", foreground="gray")
+
+    def elegir_skin_png(self):
+        ruta = filedialog.askopenfilename(
+            title="Selecciona tu Skin de Minecraft (.png)",
+            filetypes=[("Imagen PNG de Skin", "*.png")]
+        )
+        if not ruta:
+            return
+        try:
+            with open(ruta, "rb") as f:
+                cabecera = f.read(24)
+            if len(cabecera) < 24 or cabecera[:8] != b"\x89PNG\r\n\x1a\n":
+                messagebox.showerror("Archivo inválido", "El archivo seleccionado no es un PNG válido.")
+                return
+            ancho, alto = struct.unpack(">II", cabecera[16:24])
+            if ancho < 64 or (ancho != alto and ancho != alto * 2):
+                messagebox.showwarning(
+                    "Dimensiones no válidas",
+                    f"La imagen mide {ancho}x{alto}.\nUna skin de Minecraft debe medir 64x64 (o 64x32 / HD 128x128)."
+                )
+                return
+
+            shutil.copy2(ruta, self.ruta_skin_local)
+            self.skin_activa = True
+            self.skin_nombre = os.path.basename(ruta)
+            self.actualizar_texto_skin()
+            self.guardar_config()
+        except Exception as e:
+            messagebox.showerror("Error al cargar Skin", f"No se pudo leer la imagen:\n{e}")
+
+    def quitar_skin(self):
+        self.skin_activa = False
+        self.skin_nombre = ""
+        if os.path.exists(self.ruta_skin_local):
+            try:
+                os.remove(self.ruta_skin_local)
+            except Exception:
+                pass
+        self.actualizar_texto_skin()
+        self.guardar_config()
+
+    def aplicar_skin_resource_pack(self, version_base, activa):
+        ruta_packs = os.path.join(self.directorio_juego, "resourcepacks")
+        os.makedirs(ruta_packs, exist_ok=True)
+        pack_nombre = "MiSkinPersonalizada"
+        ruta_pack = os.path.join(ruta_packs, pack_nombre)
+        id_pack = f"file/{pack_nombre}"
+
+        if not activa or not os.path.exists(self.ruta_skin_local):
+            self._actualizar_options_txt_pack(id_pack, habilitar=False)
+            return
+
+        # Lee el .jar oficial de la versión para obtener pack_format y rutas exactas de skins
+        mcmeta = {"pack": {"pack_format": 34, "description": "Skin Personalizada"}}
+        rutas_texturas = []
+        ruta_jar = os.path.join(self.directorio_juego, "versions", version_base, f"{version_base}.jar")
+
+        if os.path.exists(ruta_jar):
+            try:
+                with zipfile.ZipFile(ruta_jar, "r") as zf:
+                    if "version.json" in zf.namelist():
+                        vdata = json.loads(zf.read("version.json").decode("utf-8"))
+                        pv = vdata.get("pack_version", {})
+                        if "resource" in pv:
+                            mcmeta = {"pack": {"pack_format": pv["resource"], "description": "Skin Personalizada"}}
+                        elif "resource_major" in pv:
+                            maj = pv["resource_major"]
+                            min_v = pv.get("resource_minor", 0)
+                            mcmeta = {
+                                "pack": {
+                                    "min_format": [maj, 0],
+                                    "max_format": [maj, min_v],
+                                    "description": "Skin Personalizada"
+                                }
+                            }
+
+                    for nombre in zf.namelist():
+                        if nombre.startswith("assets/minecraft/textures/entity/player/") and nombre.endswith(".png"):
+                            rutas_texturas.append(nombre)
+                        elif nombre in (
+                            "assets/minecraft/textures/entity/steve.png",
+                            "assets/minecraft/textures/entity/alex.png"
+                        ):
+                            rutas_texturas.append(nombre)
+            except Exception:
+                pass
+
+        if not rutas_texturas:
+            nombres_def = ["steve", "alex", "ari", "efe", "kai", "makena", "noor", "sunny", "zuri"]
+            for tipo in ("wide", "slim"):
+                for n in nombres_def:
+                    rutas_texturas.append(f"assets/minecraft/textures/entity/player/{tipo}/{n}.png")
+            rutas_texturas.extend([
+                "assets/minecraft/textures/entity/steve.png",
+                "assets/minecraft/textures/entity/alex.png"
+            ])
+
+        os.makedirs(ruta_pack, exist_ok=True)
+        with open(os.path.join(ruta_pack, "pack.mcmeta"), "w", encoding="utf-8") as f:
+            json.dump(mcmeta, f, indent=2)
+
+        for rel in rutas_texturas:
+            destino = os.path.join(ruta_pack, *rel.split("/"))
+            os.makedirs(os.path.dirname(destino), exist_ok=True)
+            shutil.copy2(self.ruta_skin_local, destino)
+
+        self._actualizar_options_txt_pack(id_pack, habilitar=True)
+
+    def _actualizar_options_txt_pack(self, id_pack, habilitar):
+        ruta_opt = os.path.join(self.directorio_juego, "options.txt")
+        lineas = []
+        encontrado = False
+
+        if os.path.exists(ruta_opt):
+            with open(ruta_opt, "r", encoding="utf-8", errors="ignore") as f:
+                lineas = f.readlines()
+
+        nuevas = []
+        for linea in lineas:
+            if linea.startswith("resourcePacks:"):
+                encontrado = True
+                valor = linea.split(":", 1)[1].strip()
+                try:
+                    lista = json.loads(valor)
+                    if not isinstance(lista, list):
+                        lista = ["vanilla"]
+                except Exception:
+                    lista = ["vanilla"]
+
+                if habilitar:
+                    if id_pack not in lista:
+                        lista.append(id_pack)
+                else:
+                    lista = [p for p in lista if p != id_pack]
+
+                nuevas.append(f"resourcePacks:{json.dumps(lista)}\n")
+            else:
+                nuevas.append(linea)
+
+        if not encontrado and habilitar:
+            nuevas.append(f'resourcePacks:{json.dumps(["vanilla", id_pack])}\n')
+
+        if nuevas or os.path.exists(ruta_opt):
+            with open(ruta_opt, "w", encoding="utf-8") as f:
+                f.writelines(nuevas)
+
+    # --- RESTO DE LÓGICA ---
     def al_cambiar_mineral_radar(self, event=None):
         if self.ultima_dimension:
             self.preferencia_mineral_dim[self.ultima_dimension] = self.combo_mineral_radar.get()
@@ -535,7 +717,6 @@ class MiMinecraftLauncherJava:
     def actualizar_radar_en_vivo(self, px, py, pz, dim_raw, bioma, minerales_scan):
         dim_actual = self._normalizar_dimension(dim_raw)
 
-        # Cambio automático de mineral al cambiar de dimensión
         if dim_actual != self.ultima_dimension:
             if self.ultima_dimension is not None:
                 self.preferencia_mineral_dim[self.ultima_dimension] = self.combo_mineral_radar.get()
@@ -634,6 +815,133 @@ class MiMinecraftLauncherJava:
         else:
             subprocess.Popen(["xdg-open", ruta_mods_ver])
 
+    def _peticion_privada_release(self, token):
+        url_api = (
+            "https://" + "api." + "github.com/repos/"
+            + updater.GITHUB_REPO + "/releases/tags/" + updater.RELEASE_TAG
+        )
+        if os.name == "nt":
+            res = subprocess.run(
+                [
+                    "curl.exe", "-sL",
+                    "-H", f"User-Agent: {updater.APP_LLAVE}",
+                    "-H", f"Authorization: Bearer {token}",
+                    "-H", "Accept: application/vnd.github+json",
+                    url_api
+                ],
+                capture_output=True,
+                text=True,
+                timeout=10,
+                creationflags=subprocess.CREATE_NO_WINDOW
+            )
+            if res.returncode == 0 and res.stdout.strip():
+                return json.loads(res.stdout)
+        else:
+            req = urllib.request.Request(
+                url_api,
+                headers={
+                    "User-Agent": updater.APP_LLAVE,
+                    "Authorization": f"Bearer {token}",
+                    "Accept": "application/vnd.github+json"
+                }
+            )
+            with urllib.request.urlopen(req, timeout=10) as resp:
+                return json.loads(resp.read().decode("utf-8"))
+        return None
+
+    def sincronizar_mixray_desde_release(self, version_base):
+        token = updater.obtener_token() if hasattr(updater, "obtener_token") else None
+        if not token:
+            return
+        try:
+            datos = self._peticion_privada_release(token)
+            if not datos or "assets" not in datos:
+                return
+
+            assets_jar = [
+                a for a in datos.get("assets", [])
+                if a.get("name", "").startswith("mixray-") and a.get("name", "").endswith(".jar")
+                and "sources" not in a.get("name", "")
+            ]
+
+            elegido = None
+            for a in assets_jar:
+                if f"-mc{version_base}.jar" in a["name"]:
+                    elegido = a
+                    break
+
+            # Para versiones modernas 26.x+ (ej. 26.3.1 o 26.4), usa el último mc26.*.jar si aún no salió el exacto
+            if not elegido and version_base.split(".")[0].isdigit() and int(version_base.split(".")[0]) >= 26:
+                modernos = [a for a in assets_jar if "-mc2" in a["name"] or "-mc3" in a["name"]]
+                if modernos:
+                    modernos.sort(key=lambda a: a.get("updated_at", ""), reverse=True)
+                    elegido = modernos[0]
+
+            if not elegido:
+                return
+
+            carpeta_ver = os.path.join(self.directorio_juego, "mods", version_base)
+            os.makedirs(carpeta_ver, exist_ok=True)
+            ruta_meta = os.path.join(carpeta_ver, ".mixray_meta.json")
+            ruta_jar = os.path.join(carpeta_ver, elegido["name"])
+
+            meta_actual = {}
+            if os.path.exists(ruta_meta):
+                try:
+                    with open(ruta_meta, "r", encoding="utf-8") as f:
+                        meta_actual = json.load(f)
+                except Exception:
+                    pass
+
+            if (
+                os.path.exists(ruta_jar)
+                and meta_actual.get("name") == elegido["name"]
+                and meta_actual.get("updated_at") == elegido.get("updated_at")
+            ):
+                return
+
+            self.actualizar_estado(f"Descargando {elegido['name']}...")
+            ruta_tmp = ruta_jar + ".tmp"
+            if os.name == "nt":
+                subprocess.run(
+                    [
+                        "curl.exe", "-sL",
+                        "-H", f"Authorization: Bearer {token}",
+                        "-H", "Accept: application/octet-stream",
+                        "-o", ruta_tmp,
+                        elegido["url"]
+                    ],
+                    capture_output=True,
+                    timeout=30,
+                    creationflags=subprocess.CREATE_NO_WINDOW
+                )
+            else:
+                req = urllib.request.Request(
+                    elegido["url"],
+                    headers={
+                        "User-Agent": updater.APP_LLAVE,
+                        "Authorization": f"Bearer {token}",
+                        "Accept": "application/octet-stream"
+                    }
+                )
+                with urllib.request.urlopen(req, timeout=30) as resp, open(ruta_tmp, "wb") as f:
+                    f.write(resp.read())
+
+            if os.path.exists(ruta_tmp) and os.path.getsize(ruta_tmp) > 5000:
+                for viejo in os.listdir(carpeta_ver):
+                    if viejo.startswith("mixray-") and viejo.endswith(".jar"):
+                        try:
+                            os.remove(os.path.join(carpeta_ver, viejo))
+                        except Exception:
+                            pass
+                os.replace(ruta_tmp, ruta_jar)
+                with open(ruta_meta, "w", encoding="utf-8") as f:
+                    json.dump({"name": elegido["name"], "updated_at": elegido.get("updated_at")}, f)
+            elif os.path.exists(ruta_tmp):
+                os.remove(ruta_tmp)
+        except Exception:
+            pass
+
     def sincronizar_mods_version(self, version_base):
         ruta_mods_raiz = os.path.join(self.directorio_juego, "mods")
         ruta_mods_ver = os.path.join(ruta_mods_raiz, version_base)
@@ -649,11 +957,9 @@ class MiMinecraftLauncherJava:
 
         jars_version = [f for f in os.listdir(ruta_mods_ver) if f.lower().endswith(".jar")]
 
-        # Si el usuario aún no usa subcarpetas, no tocamos los .jar sueltos de mods/
         if not jars_version and not hay_jars_en_subcarpetas:
             return
 
-        # Limpia únicamente los .jar de la raíz de mods/ (deja intactas las subcarpetas)
         for archivo in os.listdir(ruta_mods_raiz):
             ruta_f = os.path.join(ruta_mods_raiz, archivo)
             if os.path.isfile(ruta_f) and archivo.lower().endswith(".jar"):
@@ -815,6 +1121,8 @@ class MiMinecraftLauncherJava:
         ram = self.combo_ram.get().strip()
         puerto_txt = self.entrada_puerto.get().strip()
         puerto = puerto_txt if puerto_txt.isdigit() else "25599"
+        auto_mixray = self.var_auto_mixray.get()
+        skin_activa = self.skin_activa
 
         if not usuario or not version:
             messagebox.showwarning("Datos incompletos", "Ingresa un nombre de usuario y una versión.")
@@ -822,10 +1130,14 @@ class MiMinecraftLauncherJava:
 
         self.guardar_config()
         self.boton_jugar.config(state=tk.DISABLED)
-        hilo = threading.Thread(target=self.instalar_y_lanzar, args=(usuario, version, ram, puerto), daemon=True)
+        hilo = threading.Thread(
+            target=self.instalar_y_lanzar,
+            args=(usuario, version, ram, puerto, auto_mixray, skin_activa),
+            daemon=True
+        )
         hilo.start()
 
-    def instalar_y_lanzar(self, usuario, version_base, ram, puerto):
+    def instalar_y_lanzar(self, usuario, version_base, ram, puerto, auto_mixray, skin_activa):
         callback = {
             "setStatus": self.actualizar_estado,
             "setProgress": self.actualizar_progreso,
@@ -836,6 +1148,10 @@ class MiMinecraftLauncherJava:
             version_a_lanzar = version_base
 
             if self.usar_fabric.get():
+                if auto_mixray:
+                    self.actualizar_estado(f"Buscando actualización de MiXray para {version_base}...")
+                    self.sincronizar_mixray_desde_release(version_base)
+
                 self.actualizar_estado(f"Sincronizando mods de {version_base}...")
                 self.sincronizar_mods_version(version_base)
 
@@ -865,6 +1181,9 @@ class MiMinecraftLauncherJava:
                     self.directorio_juego,
                     callback=callback
                 )
+
+            self.actualizar_estado("Aplicando configuración de Skin...")
+            self.aplicar_skin_resource_pack(version_base, skin_activa)
 
             self.actualizar_estado("Iniciando Java...")
             opciones = {
