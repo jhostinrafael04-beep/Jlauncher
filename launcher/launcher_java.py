@@ -1,3 +1,4 @@
+from datetime import datetime
 import json
 import math
 import os
@@ -8,6 +9,7 @@ import struct
 import subprocess
 import sys
 import threading
+import urllib.parse
 import urllib.request
 import uuid
 import zipfile
@@ -149,13 +151,29 @@ MINERALES_POR_DIMENSION = {
 }
 
 SEEDCRACKERX_API = "https://api.github.com/repos/19MisterX98/SeedcrackerX/releases?per_page=20"
+MODRINTH_API = "https://api.modrinth.com/v2"
+
+PACK_FPS_MODS = {
+    "Fabric": [
+        ("P7dR8mSH", "Fabric API"),
+        ("AANobbMI", "Sodium"),
+        ("gvQqBUqZ", "Lithium"),
+        ("uXXizFIs", "FerriteCore"),
+        ("NNAgCjsB", "EntityCulling"),
+    ],
+    "Forge": [
+        ("sk9rgfiA", "Embeddium"),
+        ("uXXizFIs", "FerriteCore"),
+        ("NNAgCjsB", "EntityCulling"),
+    ]
+}
 
 
 class MiMinecraftLauncherJava:
     def __init__(self, root):
         self.root = root
         self.root.title(TITULO_APP)
-        self.root.geometry("540x685" if ES_PRIVADA else "540x635")
+        self.root.geometry("580x695" if ES_PRIVADA else "580x655")
         self.root.resizable(False, False)
 
         if getattr(sys, "frozen", False):
@@ -165,9 +183,11 @@ class MiMinecraftLauncherJava:
 
         self.directorio_juego = os.path.join(base_dir, "mi_minecraft")
         self.dir_instancias = os.path.join(self.directorio_juego, "instancias")
+        self.dir_backups = os.path.join(self.directorio_juego, "backups")
         self.archivo_config = os.path.join(self.directorio_juego, "launcher_config.json")
         os.makedirs(self.directorio_juego, exist_ok=True)
         os.makedirs(self.dir_instancias, exist_ok=True)
+        os.makedirs(self.dir_backups, exist_ok=True)
         os.makedirs(os.path.join(self.directorio_juego, "mods"), exist_ok=True)
 
         self._configurar_tema_oscuro(base_dir)
@@ -177,6 +197,7 @@ class MiMinecraftLauncherJava:
         self.minerales_en_vivo = {}
         self.ultima_dimension = None
         self.preview_skin_img = None
+        self.resultados_modrinth = []
         self.preferencia_mineral_dim = {
             "Overworld": "Diamante",
             "Nether": "Escombros (Netherite)",
@@ -202,7 +223,6 @@ class MiMinecraftLauncherJava:
         self.root.option_add("*TCombobox*Listbox.selectBackground", ACCENT)
         self.root.option_add("*TCombobox*Listbox.selectForeground", "#0b1116")
 
-        # Carga el icono si existe junto al script o empaquetado en _MEIPASS
         for carpeta in (getattr(sys, "_MEIPASS", base_dir), base_dir):
             ruta_ico = os.path.join(carpeta, "icono.ico")
             if os.path.exists(ruta_ico):
@@ -231,7 +251,7 @@ class MiMinecraftLauncherJava:
             foreground=[("selected", FG_TEXT), ("active", FG_TEXT)]
         )
 
-        style.configure("TButton", background=BG_BTN, foreground=FG_TEXT, borderwidth=1, relief="flat", padding=(10, 5))
+        style.configure("TButton", background=BG_BTN, foreground=FG_TEXT, borderwidth=1, relief="flat", padding=(9, 4))
         style.map("TButton", background=[("active", BG_BTN_HOVER), ("disabled", BG_INPUT)], foreground=[("disabled", FG_MUTED)])
 
         style.configure("Accent.TButton", background=ACCENT, foreground="#0b1116", font=("Segoe UI", 10, "bold"), padding=(10, 6))
@@ -365,6 +385,8 @@ class MiMinecraftLauncherJava:
         self.skin_nombre = datos.get("skin_nombre", "") if self.skin_activa else ""
         self.actualizar_texto_skin()
         self.actualizar_preview_skin()
+        self.refrescar_lista_mods()
+        self.refrescar_lista_mundos()
 
     def crear_nueva_instancia(self):
         nombre = simpledialog.askstring(
@@ -404,7 +426,6 @@ class MiMinecraftLauncherJava:
     def al_cambiar_instancia(self, event=None):
         nuevo = self.combo_instancia.get()
         if nuevo != self.instancia_actual:
-            # Guarda los cambios de la instancia anterior antes de cambiar
             anterior = self.instancia_actual
             if anterior != "Por defecto":
                 dir_ant = self.obtener_dir_instancia(anterior)
@@ -458,7 +479,9 @@ class MiMinecraftLauncherJava:
         notebook.pack(fill=tk.BOTH, expand=True, padx=10, pady=(4, 10))
 
         tab_jugar = ttk.Frame(notebook, padding="14")
+        tab_mods = ttk.Frame(notebook, padding="12")
         notebook.add(tab_jugar, text="  Lanzador Java  ")
+        notebook.add(tab_mods, text="  Mods y Recursos  ")
 
         if ES_PRIVADA:
             tab_calc = ttk.Frame(notebook, padding="14")
@@ -469,7 +492,6 @@ class MiMinecraftLauncherJava:
         # --- PESTAÑA 1: LANZADOR ---
         ttk.Label(tab_jugar, text="Configuración del Perfil", font=("Segoe UI", 12, "bold")).pack(pady=(0, 8))
 
-        # Selector de Instancia / Perfil aislado
         fila_inst = ttk.Frame(tab_jugar)
         fila_inst.pack(fill=tk.X, pady=(0, 8))
         ttk.Label(fila_inst, text="Instancia:").pack(side=tk.LEFT)
@@ -493,6 +515,7 @@ class MiMinecraftLauncherJava:
         ttk.Label(col_ver, text="Versión:").pack(anchor=tk.W)
         versiones_respaldo = ["26.4", "26.3", "26.2", "26.1", "1.21.11", "1.21.4", "1.20.1"]
         self.combo_version = ttk.Combobox(col_ver, values=versiones_respaldo, state="normal")
+        self.combo_version.bind("<<ComboboxSelected>>", lambda e: self.refrescar_lista_mods())
         threading.Thread(target=self.cargar_versiones_mojang, daemon=True).start()
         self.combo_version.pack(fill=tk.X, pady=(2, 0))
 
@@ -517,7 +540,6 @@ class MiMinecraftLauncherJava:
                 variable=self.var_auto_mixray
             ).pack(anchor=tk.W, pady=(2, 8))
 
-        # --- BLOQUE DE SKIN + VISTA PREVIA ---
         self.skin_activa = False
         self.skin_nombre = ""
 
@@ -532,7 +554,7 @@ class MiMinecraftLauncherJava:
         ttk.Button(fila_btns_skin, text="Elegir Skin (.png)", command=self.elegir_skin_png).pack(side=tk.LEFT)
         ttk.Button(fila_btns_skin, text="Quitar Skin", command=self.quitar_skin).pack(side=tk.LEFT, padx=(6, 0))
 
-        self.lbl_skin = ttk.Label(col_skin_izq, text="", wraplength=330, justify=tk.LEFT)
+        self.lbl_skin = ttk.Label(col_skin_izq, text="", wraplength=360, justify=tk.LEFT)
         self.lbl_skin.pack(anchor=tk.W, pady=(2, 0))
 
         self.canvas_skin = tk.Canvas(
@@ -567,6 +589,88 @@ class MiMinecraftLauncherJava:
             )
             self.boton_seedcracker.pack(fill=tk.X)
 
+        # --- PESTAÑA 2: MODS, MODRINTH Y BACKUPS ---
+        marco_mods_loc = ttk.LabelFrame(tab_mods, text="Mods instalados en tu instancia/versión", padding=(8, 6))
+        marco_mods_loc.pack(fill=tk.X, pady=(0, 8))
+
+        self.lista_mods_box = tk.Listbox(
+            marco_mods_loc,
+            height=5,
+            bg=BG_INPUT,
+            fg=FG_TEXT,
+            selectbackground=ACCENT,
+            selectforeground="#0b1116",
+            borderwidth=0,
+            highlightthickness=1,
+            highlightbackground=BORDER,
+            font=("Consolas", 9)
+        )
+        self.lista_mods_box.pack(fill=tk.X, pady=(0, 6))
+        self.lista_mods_box.bind("<Double-Button-1>", lambda e: self.alternar_mod_seleccionado())
+
+        fila_btns_mods = ttk.Frame(marco_mods_loc)
+        fila_btns_mods.pack(fill=tk.X)
+        ttk.Button(fila_btns_mods, text="Activar/Desactivar", command=self.alternar_mod_seleccionado).pack(side=tk.LEFT)
+        ttk.Button(fila_btns_mods, text="Eliminar", command=self.eliminar_mod_seleccionado).pack(side=tk.LEFT, padx=(4, 4))
+        ttk.Button(fila_btns_mods, text="Fabric API", command=self.instalar_fabric_api).pack(side=tk.LEFT, padx=(0, 4))
+        ttk.Button(fila_btns_mods, text="Pack FPS", command=self.instalar_pack_fps).pack(side=tk.LEFT, padx=(0, 4))
+        ttk.Button(fila_btns_mods, text="Instalar .mrpack", command=self.instalar_mrpack).pack(side=tk.RIGHT)
+
+        marco_modrinth = ttk.LabelFrame(tab_mods, text="Buscador Modrinth (con dependencias automáticas)", padding=(8, 6))
+        marco_modrinth.pack(fill=tk.BOTH, expand=True, pady=(0, 8))
+
+        fila_busq = ttk.Frame(marco_modrinth)
+        fila_busq.pack(fill=tk.X, pady=(0, 6))
+        self.entrada_modrinth = ttk.Entry(fila_busq)
+        self.entrada_modrinth.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(0, 6))
+        self.entrada_modrinth.bind("<Return>", lambda e: self.buscar_en_modrinth())
+
+        self.combo_tipo_modrinth = ttk.Combobox(
+            fila_busq,
+            values=["Mod", "Shader", "Resource Pack"],
+            state="readonly",
+            width=13
+        )
+        self.combo_tipo_modrinth.set("Mod")
+        self.combo_tipo_modrinth.pack(side=tk.LEFT, padx=(0, 6))
+
+        self.btn_buscar_modrinth = ttk.Button(fila_busq, text="Buscar", command=self.buscar_en_modrinth)
+        self.btn_buscar_modrinth.pack(side=tk.RIGHT)
+
+        self.lista_modrinth_box = tk.Listbox(
+            marco_modrinth,
+            height=6,
+            bg=BG_INPUT,
+            fg=FG_TEXT,
+            selectbackground=ACCENT,
+            selectforeground="#0b1116",
+            borderwidth=0,
+            highlightthickness=1,
+            highlightbackground=BORDER,
+            font=("Segoe UI", 9)
+        )
+        self.lista_modrinth_box.pack(fill=tk.BOTH, expand=True, pady=(0, 6))
+
+        fila_inst_mr = ttk.Frame(marco_modrinth)
+        fila_inst_mr.pack(fill=tk.X)
+        self.btn_instalar_modrinth = ttk.Button(
+            fila_inst_mr,
+            text="Instalar seleccionado en esta instancia",
+            style="Accent.TButton",
+            command=self.instalar_resultado_modrinth
+        )
+        self.btn_instalar_modrinth.pack(side=tk.LEFT, fill=tk.X, expand=True)
+
+        marco_backups = ttk.LabelFrame(tab_mods, text="Backups de Mundos (.zip)", padding=(8, 6))
+        marco_backups.pack(fill=tk.X)
+
+        fila_bkp = ttk.Frame(marco_backups)
+        fila_bkp.pack(fill=tk.X)
+        self.combo_mundos = ttk.Combobox(fila_bkp, values=[], state="readonly")
+        self.combo_mundos.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(0, 6))
+        ttk.Button(fila_bkp, text="Crear Backup", command=self.crear_backup_mundo).pack(side=tk.LEFT, padx=(0, 4))
+        ttk.Button(fila_bkp, text="Abrir Backups", command=self.abrir_carpeta_backups).pack(side=tk.RIGHT)
+
         # --- PESTAÑAS PRIVADAS (SOLO EDICIÓN PRIVADA) ---
         if ES_PRIVADA:
             ttk.Label(tab_calc, text="1. Consultar altura por mineral:", font=("Segoe UI", 10, "bold")).pack(anchor=tk.W)
@@ -576,7 +680,7 @@ class MiMinecraftLauncherJava:
             self.combo_mineral.pack(fill=tk.X, pady=(3, 6))
             self.combo_mineral.bind("<<ComboboxSelected>>", self.mostrar_info_mineral)
 
-            self.lbl_info_mineral = ttk.Label(tab_calc, text="", wraplength=465, justify=tk.LEFT, foreground=FG_OK)
+            self.lbl_info_mineral = ttk.Label(tab_calc, text="", wraplength=490, justify=tk.LEFT, foreground=FG_OK)
             self.lbl_info_mineral.pack(fill=tk.X, pady=(0, 10))
             self.mostrar_info_mineral()
 
@@ -598,7 +702,7 @@ class MiMinecraftLauncherJava:
 
             ttk.Button(fila_y, text="Calcular", command=self.calcular_por_altura).pack(side=tk.LEFT, fill=tk.X, expand=True)
 
-            self.lbl_resultado_y = ttk.Label(tab_calc, text="", wraplength=465, justify=tk.LEFT)
+            self.lbl_resultado_y = ttk.Label(tab_calc, text="", wraplength=490, justify=tk.LEFT)
             self.lbl_resultado_y.pack(fill=tk.X, pady=(4, 8))
             self.calcular_por_altura()
 
@@ -654,7 +758,7 @@ class MiMinecraftLauncherJava:
                 tab_radar,
                 text="Posición: Esperando datos en vivo desde Minecraft...",
                 foreground=FG_MUTED,
-                wraplength=475
+                wraplength=510
             )
             self.lbl_pos_radar.pack(fill=tk.X, pady=(2, 8))
 
@@ -663,12 +767,499 @@ class MiMinecraftLauncherJava:
             self.lbl_resultado_radar = ttk.Label(
                 tab_radar,
                 text="Entra a un mundo o servidor para detectar minerales, spawners u obsidiana reales.",
-                wraplength=475,
+                wraplength=510,
                 justify=tk.LEFT,
                 font=("Consolas", 9),
                 foreground=FG_MUTED
             )
             self.lbl_resultado_radar.pack(fill=tk.BOTH, expand=True, pady=(6, 0))
+
+    # --- GESTOR DE MODS INSTALADOS Y BACKUPS ---
+    def refrescar_lista_mods(self):
+        if not hasattr(self, "lista_mods_box"):
+            return
+        self.lista_mods_box.delete(0, tk.END)
+        version = self.combo_version.get().strip() or "26.3"
+        carpeta = os.path.join(self.obtener_dir_instancia(), "mods", version)
+        if not os.path.isdir(carpeta):
+            return
+        archivos = sorted(
+            f for f in os.listdir(carpeta)
+            if f.lower().endswith(".jar") or f.lower().endswith(".jar.disabled")
+        )
+        for arch in archivos:
+            etiqueta = f"[OFF] {arch[:-9]}" if arch.lower().endswith(".disabled") else f"[ON]  {arch}"
+            self.lista_mods_box.insert(tk.END, etiqueta)
+
+    def _archivo_mod_seleccionado(self):
+        sel = self.lista_mods_box.curselection()
+        if not sel:
+            return None, None
+        texto = self.lista_mods_box.get(sel[0])
+        version = self.combo_version.get().strip() or "26.3"
+        carpeta = os.path.join(self.obtener_dir_instancia(), "mods", version)
+        if texto.startswith("[OFF] "):
+            nombre = texto[6:] + ".disabled"
+        else:
+            nombre = texto[6:]
+        return carpeta, nombre
+
+    def alternar_mod_seleccionado(self):
+        carpeta, nombre = self._archivo_mod_seleccionado()
+        if not nombre:
+            return
+        ruta = os.path.join(carpeta, nombre)
+        if not os.path.exists(ruta):
+            return
+        if nombre.lower().endswith(".disabled"):
+            nuevo = nombre[:-9]
+        else:
+            nuevo = nombre + ".disabled"
+        try:
+            os.replace(ruta, os.path.join(carpeta, nuevo))
+            self.refrescar_lista_mods()
+        except Exception as e:
+            messagebox.showerror("Error", f"No se pudo cambiar el estado del mod:\n{e}")
+
+    def eliminar_mod_seleccionado(self):
+        carpeta, nombre = self._archivo_mod_seleccionado()
+        if not nombre:
+            return
+        if not messagebox.askyesno("Eliminar mod", f"¿Seguro que quieres borrar '{nombre}'?"):
+            return
+        try:
+            os.remove(os.path.join(carpeta, nombre))
+            self.refrescar_lista_mods()
+        except Exception as e:
+            messagebox.showerror("Error", f"No se pudo eliminar:\n{e}")
+
+    def refrescar_lista_mundos(self):
+        if not hasattr(self, "combo_mundos"):
+            return
+        saves = os.path.join(self.obtener_dir_instancia(), "saves")
+        mundos = []
+        if os.path.isdir(saves):
+            mundos = sorted(d for d in os.listdir(saves) if os.path.isdir(os.path.join(saves, d)))
+        self.combo_mundos.config(values=mundos)
+        if mundos:
+            self.combo_mundos.set(mundos[0])
+        else:
+            self.combo_mundos.set("")
+
+    def crear_backup_mundo(self):
+        mundo = self.combo_mundos.get().strip()
+        if not mundo:
+            messagebox.showinfo("Sin mundos", "No hay mundos guardados en esta instancia todavía.")
+            return
+        ruta_mundo = os.path.join(self.obtener_dir_instancia(), "saves", mundo)
+        if not os.path.isdir(ruta_mundo):
+            return
+        sello = datetime.now().strftime("%Y%m%d_%H%M%S")
+        nombre_zip = f"{re.sub(r'[^a-zA-Z0-9_-]', '_', mundo)}_{sello}"
+        destino_base = os.path.join(self.dir_backups, nombre_zip)
+
+        self.actualizar_estado(f"Creando backup de {mundo}...")
+
+        def _worker():
+            try:
+                ruta_final = shutil.make_archive(destino_base, "zip", ruta_mundo)
+                self.root.after(0, lambda: messagebox.showinfo(
+                    "Backup completado",
+                    f"Copia de seguridad guardada en:\n{ruta_final}"
+                ))
+            except Exception as e:
+                self.root.after(0, lambda: messagebox.showerror("Error en Backup", str(e)))
+            finally:
+                self.actualizar_estado("Listo para jugar")
+
+        threading.Thread(target=_worker, daemon=True).start()
+
+    def abrir_carpeta_backups(self):
+        os.makedirs(self.dir_backups, exist_ok=True)
+        if os.name == "nt":
+            os.startfile(self.dir_backups)
+        else:
+            subprocess.Popen(["xdg-open", self.dir_backups])
+
+    # --- MODRINTH, FABRIC API, PACK FPS Y .MRPACK ---
+    def _peticion_http_texto(self, url, headers_extra=None):
+        headers = {"User-Agent": "jhostinrafael04-beep/JLauncher/2.0"}
+        if headers_extra:
+            headers.update(headers_extra)
+        if os.name == "nt":
+            cmd = ["curl.exe", "-sL"]
+            for k, v in headers.items():
+                cmd.extend(["-H", f"{k}: {v}"])
+            cmd.append(url)
+            res = subprocess.run(cmd, capture_output=True, text=True, timeout=25, creationflags=subprocess.CREATE_NO_WINDOW)
+            if res.returncode != 0 or not res.stdout.strip():
+                raise Exception(res.stderr or "Sin respuesta de red.")
+            return res.stdout
+        req = urllib.request.Request(url, headers=headers)
+        with urllib.request.urlopen(req, timeout=25) as resp:
+            return resp.read().decode("utf-8")
+
+    def _descargar_archivo(self, url, ruta_destino, verificar_zip=False):
+        os.makedirs(os.path.dirname(ruta_destino), exist_ok=True)
+        tmp = ruta_destino + ".tmp"
+        if os.name == "nt":
+            res = subprocess.run(
+                ["curl.exe", "-sL", "-A", "jhostinrafael04-beep/JLauncher/2.0", "-o", tmp, url],
+                capture_output=True,
+                text=True,
+                timeout=90,
+                creationflags=subprocess.CREATE_NO_WINDOW
+            )
+            if res.returncode != 0 or not os.path.exists(tmp) or os.path.getsize(tmp) < 500:
+                if os.path.exists(tmp):
+                    os.remove(tmp)
+                raise Exception("La descarga quedó incompleta.")
+        else:
+            req = urllib.request.Request(url, headers={"User-Agent": "jhostinrafael04-beep/JLauncher/2.0"})
+            with urllib.request.urlopen(req, timeout=90) as resp, open(tmp, "wb") as f:
+                f.write(resp.read())
+
+        if verificar_zip:
+            with open(tmp, "rb") as f:
+                if f.read(2) != b"PK":
+                    os.remove(tmp)
+                    raise Exception("El archivo descargado no es un .jar/.zip válido.")
+        os.replace(tmp, ruta_destino)
+
+    def buscar_en_modrinth(self):
+        query = self.entrada_modrinth.get().strip()
+        tipo = self.combo_tipo_modrinth.get()
+        version_mc = self.combo_version.get().strip()
+        cargador = self.combo_cargador.get()
+
+        if not query:
+            messagebox.showinfo("Búsqueda vacía", "Escribe el nombre de un mod, shader o paquete de texturas.")
+            return
+
+        self.btn_buscar_modrinth.config(state=tk.DISABLED)
+        self.lista_modrinth_box.delete(0, tk.END)
+        self.lista_modrinth_box.insert(tk.END, "Buscando en Modrinth...")
+
+        def _worker():
+            try:
+                tipo_map = {"Mod": "mod", "Shader": "shader", "Resource Pack": "resourcepack"}
+                facets = [[f"project_type:{tipo_map.get(tipo, 'mod')}"]]
+                if version_mc:
+                    facets.append([f"versions:{version_mc}"])
+                if tipo == "Mod" and cargador in ("Fabric", "Forge"):
+                    facets.append([f"categories:{cargador.lower()}"])
+
+                url = (
+                    f"{MODRINTH_API}/search?query={urllib.parse.quote(query)}"
+                    f"&limit=15&facets={urllib.parse.quote(json.dumps(facets))}"
+                )
+                data = json.loads(self._peticion_http_texto(url))
+                hits = data.get("hits", [])
+
+                def _pintar():
+                    self.resultados_modrinth = hits
+                    self.lista_modrinth_box.delete(0, tk.END)
+                    if not hits:
+                        self.lista_modrinth_box.insert(tk.END, f"Sin resultados para '{query}' en {version_mc} ({cargador}).")
+                    else:
+                        for h in hits:
+                            desc = (h.get("description", "") or "").replace("\n", " ")[:48]
+                            self.lista_modrinth_box.insert(tk.END, f"{h.get('title')} — {desc}")
+                    self.btn_buscar_modrinth.config(state=tk.NORMAL)
+
+                self.root.after(0, _pintar)
+            except Exception as e:
+                def _err():
+                    self.lista_modrinth_box.delete(0, tk.END)
+                    self.lista_modrinth_box.insert(tk.END, f"Error de red: {e}")
+                    self.btn_buscar_modrinth.config(state=tk.NORMAL)
+                self.root.after(0, _err)
+
+        threading.Thread(target=_worker, daemon=True).start()
+
+    def _instalar_proyecto_modrinth(self, project_id, nombre_proyecto, tipo, dir_inst, version_mc, cargador, visitados=None, version_id_fija=None):
+        if visitados is None:
+            visitados = set()
+        if project_id in visitados:
+            return []
+        visitados.add(project_id)
+
+        version_obj = None
+        if version_id_fija:
+            url_v = f"{MODRINTH_API}/version/{urllib.parse.quote(version_id_fija)}"
+            version_obj = json.loads(self._peticion_http_texto(url_v))
+        else:
+            params = f"?game_versions={urllib.parse.quote(json.dumps([version_mc]))}"
+            if tipo == "Mod" and cargador in ("Fabric", "Forge"):
+                params += f"&loaders={urllib.parse.quote(json.dumps([cargador.lower()]))}"
+            url_v = f"{MODRINTH_API}/project/{urllib.parse.quote(project_id)}/version{params}"
+            lista_v = json.loads(self._peticion_http_texto(url_v))
+            if lista_v:
+                version_obj = lista_v[0]
+
+        if not version_obj or not version_obj.get("files"):
+            return []
+
+        archivo = next((f for f in version_obj["files"] if f.get("primary")), version_obj["files"][0])
+        fname = archivo["filename"]
+        url_dl = archivo["url"]
+
+        if tipo == "Shader":
+            carpeta_dest = os.path.join(dir_inst, "shaderpacks")
+        elif tipo == "Resource Pack":
+            carpeta_dest = os.path.join(dir_inst, "resourcepacks")
+        else:
+            carpeta_dest = os.path.join(dir_inst, "mods", version_mc)
+
+        os.makedirs(carpeta_dest, exist_ok=True)
+        destino = os.path.join(carpeta_dest, fname)
+        self.actualizar_estado(f"Descargando {fname}...")
+        self._descargar_archivo(url_dl, destino, verificar_zip=True)
+        instalados = [fname]
+
+        # Descarga dependencias requeridas automáticamente (ej. Fabric API, Cloth Config)
+        if tipo == "Mod":
+            for dep in version_obj.get("dependencies", []):
+                if dep.get("dependency_type") == "required":
+                    dep_pid = dep.get("project_id")
+                    dep_vid = dep.get("version_id")
+                    if dep_pid:
+                        instalados.extend(
+                            self._instalar_proyecto_modrinth(
+                                dep_pid, dep_pid, "Mod", dir_inst, version_mc, cargador, visitados, dep_vid
+                            )
+                        )
+        return instalados
+
+    def instalar_resultado_modrinth(self):
+        sel = self.lista_modrinth_box.curselection()
+        if not sel or not self.resultados_modrinth:
+            messagebox.showinfo("Selecciona un resultado", "Elige un elemento de la lista de Modrinth primero.")
+            return
+        idx = sel[0]
+        if idx >= len(self.resultados_modrinth):
+            return
+        item = self.resultados_modrinth[idx]
+        pid = item["project_id"]
+        titulo = item.get("title", pid)
+        tipo = self.combo_tipo_modrinth.get()
+        version_mc = self.combo_version.get().strip()
+        cargador = self.combo_cargador.get()
+        dir_inst = self.obtener_dir_instancia()
+
+        if tipo == "Mod" and cargador == "Vanilla":
+            messagebox.showwarning("Cargador Vanilla", "Cambia el Cargador a Fabric o Forge para instalar mods.")
+            return
+
+        self.btn_instalar_modrinth.config(state=tk.DISABLED)
+
+        def _worker():
+            try:
+                instalados = self._instalar_proyecto_modrinth(pid, titulo, tipo, dir_inst, version_mc, cargador)
+                self.root.after(0, self.refrescar_lista_mods)
+                if instalados:
+                    lista = "\n".join(f"• {x}" for x in instalados)
+                    self.root.after(0, lambda: messagebox.showinfo("Instalación completada", f"Se instaló:\n{lista}"))
+                else:
+                    self.root.after(0, lambda: messagebox.showwarning(
+                        "No compatible",
+                        f"No se encontró descarga de '{titulo}' para {version_mc} ({cargador})."
+                    ))
+            except Exception as e:
+                self.root.after(0, lambda: messagebox.showerror("Error al instalar", str(e)))
+            finally:
+                self.actualizar_estado("Listo para jugar")
+                self.root.after(0, lambda: self.btn_instalar_modrinth.config(state=tk.NORMAL))
+
+        threading.Thread(target=_worker, daemon=True).start()
+
+    def instalar_fabric_api(self):
+        version_mc = self.combo_version.get().strip()
+        cargador = self.combo_cargador.get()
+        if cargador != "Fabric":
+            messagebox.showinfo("Solo Fabric", "Fabric API solo es necesario cuando usas el cargador Fabric.")
+            return
+        dir_inst = self.obtener_dir_instancia()
+        self.actualizar_estado(f"Buscando Fabric API para {version_mc}...")
+
+        def _worker():
+            try:
+                instalados = self._instalar_proyecto_modrinth("P7dR8mSH", "Fabric API", "Mod", dir_inst, version_mc, "Fabric")
+                self.root.after(0, self.refrescar_lista_mods)
+                if instalados:
+                    self.root.after(0, lambda: messagebox.showinfo("Fabric API listo", f"Instalado:\n• {instalados[0]}"))
+                else:
+                    self.root.after(0, lambda: messagebox.showwarning(
+                        "No disponible aún",
+                        f"Modrinth aún no tiene Fabric API publicado para Minecraft {version_mc}."
+                    ))
+            except Exception as e:
+                self.root.after(0, lambda: messagebox.showerror("Error", str(e)))
+            finally:
+                self.actualizar_estado("Listo para jugar")
+
+        threading.Thread(target=_worker, daemon=True).start()
+
+    def instalar_pack_fps(self):
+        version_mc = self.combo_version.get().strip()
+        cargador = self.combo_cargador.get()
+        if cargador not in PACK_FPS_MODS:
+            messagebox.showinfo("Cargador Vanilla", "El Pack de FPS necesita seleccionar Fabric o Forge.")
+            return
+        dir_inst = self.obtener_dir_instancia()
+        lista_fps = PACK_FPS_MODS[cargador]
+        self.actualizar_estado(f"Instalando Pack de FPS ({cargador} {version_mc})...")
+
+        def _worker():
+            ok_list = []
+            no_list = []
+            visitados = set()
+            for pid, nombre in lista_fps:
+                try:
+                    res = self._instalar_proyecto_modrinth(pid, nombre, "Mod", dir_inst, version_mc, cargador, visitados)
+                    if res:
+                        ok_list.extend(res)
+                    else:
+                        no_list.append(nombre)
+                except Exception:
+                    no_list.append(nombre)
+            self.root.after(0, self.refrescar_lista_mods)
+            self.actualizar_estado("Listo para jugar")
+            msg = ""
+            if ok_list:
+                msg += "Instalados:\n" + "\n".join(f"• {x}" for x in ok_list)
+            if no_list:
+                msg += ("\n\nSin versión aún para " + version_mc + ":\n") + "\n".join(f"• {x}" for x in no_list)
+            self.root.after(0, lambda m=msg or "No se encontraron mods compatibles.": messagebox.showinfo("Pack de FPS", m))
+
+        threading.Thread(target=_worker, daemon=True).start()
+
+    def instalar_mrpack(self):
+        ruta = filedialog.askopenfilename(
+            title="Selecciona un Modpack de Modrinth (.mrpack)",
+            filetypes=[("Modpack Modrinth", "*.mrpack")]
+        )
+        if not ruta:
+            return
+        dir_inst = self.obtener_dir_instancia()
+        self.actualizar_estado("Leyendo modpack .mrpack...")
+
+        def _worker():
+            try:
+                with zipfile.ZipFile(ruta, "r") as zf:
+                    if "modrinth.index.json" not in zf.namelist():
+                        raise Exception("El archivo .mrpack no contiene modrinth.index.json.")
+                    idx = json.loads(zf.read("modrinth.index.json").decode("utf-8"))
+                    deps = idx.get("dependencies", {})
+                    mc_ver = deps.get("minecraft", self.combo_version.get().strip())
+                    cargador = "Forge" if "forge" in deps else ("Fabric" if "fabric-loader" in deps else self.combo_cargador.get())
+
+                    archivos = idx.get("files", [])
+                    total = len(archivos)
+                    for i, entry in enumerate(archivos, 1):
+                        env = entry.get("env", {})
+                        if env.get("client") == "unsupported":
+                            continue
+                        rel_path = entry.get("path", "").replace("\\", "/").lstrip("/")
+                        if ".." in rel_path.split("/"):
+                            continue
+                        urls = entry.get("downloads", [])
+                        if not urls:
+                            continue
+
+                        if rel_path.startswith("mods/"):
+                            dest = os.path.join(dir_inst, "mods", mc_ver, os.path.basename(rel_path))
+                        else:
+                            dest = os.path.join(dir_inst, *rel_path.split("/"))
+
+                        self.actualizar_estado(f"Descargando modpack ({i}/{total}): {os.path.basename(rel_path)}")
+                        self._descargar_archivo(urls[0], dest, verificar_zip=rel_path.endswith((".jar", ".zip")))
+
+                    # Extrae overrides y client-overrides
+                    for prefijo in ("overrides/", "client-overrides/"):
+                        for member in zf.namelist():
+                            if member.startswith(prefijo) and not member.endswith("/"):
+                                sub = member[len(prefijo):]
+                                if ".." in sub.split("/"):
+                                    continue
+                                if sub.startswith("mods/") and sub.lower().endswith(".jar"):
+                                    dest = os.path.join(dir_inst, "mods", mc_ver, os.path.basename(sub))
+                                else:
+                                    dest = os.path.join(dir_inst, *sub.split("/"))
+                                os.makedirs(os.path.dirname(dest), exist_ok=True)
+                                with zf.open(member) as src, open(dest, "wb") as dst:
+                                    shutil.copyfileobj(src, dst)
+
+                def _aplicar_ui():
+                    self.combo_version.set(mc_ver)
+                    if cargador in ("Fabric", "Forge", "Vanilla"):
+                        self.combo_cargador.set(cargador)
+                    self.guardar_config()
+                    self.refrescar_lista_mods()
+                    messagebox.showinfo(
+                        "Modpack instalado",
+                        f"Modpack '{idx.get('name', 'Modrinth')}' instalado.\nVersión: {mc_ver} | Cargador: {cargador}"
+                    )
+
+                self.root.after(0, _aplicar_ui)
+            except Exception as e:
+                self.root.after(0, lambda: messagebox.showerror("Error al instalar .mrpack", str(e)))
+            finally:
+                self.actualizar_estado("Listo para jugar")
+
+        threading.Thread(target=_worker, daemon=True).start()
+
+    # --- DIAGNOSTICADOR AUTOMÁTICO DE CRASHES ---
+    def _diagnosticar_crash(self, dir_inst, stdout, stderr):
+        texto_total = (stderr or "") + "\n" + (stdout or "")
+        ruta_latest = os.path.join(dir_inst, "logs", "latest.log")
+        if os.path.exists(ruta_latest):
+            try:
+                with open(ruta_latest, "r", encoding="utf-8", errors="ignore") as f:
+                    texto_total += "\n" + "".join(f.readlines()[-120:])
+            except Exception:
+                pass
+
+        ruta_crashes = os.path.join(dir_inst, "crash-reports")
+        if os.path.isdir(ruta_crashes):
+            reportes = sorted(
+                (os.path.join(ruta_crashes, r) for r in os.listdir(ruta_crashes) if r.endswith(".txt")),
+                key=os.path.getmtime,
+                reverse=True
+            )
+            if reportes:
+                try:
+                    with open(reportes[0], "r", encoding="utf-8", errors="ignore") as f:
+                        texto_total += "\n" + "".join(f.readlines()[:50])
+                except Exception:
+                    pass
+
+        low = texto_total.lower()
+        diagnosticos = []
+
+        if "unsupportedclassversionerror" in low:
+            diagnosticos.append("• Versión de Java incompatible: esta versión de Minecraft necesita un Java más reciente.")
+        if "fabric-api" in low or ("modresolutionexception" in low and "fabric" in low):
+            diagnosticos.append("• Falta Fabric API o una dependencia de mod (puedes instalar Fabric API en 1 clic desde 'Mods y Recursos').")
+        elif "modresolutionexception" in low or "missing or unsupported mandatory dependencies" in low:
+            diagnosticos.append("• Falta una dependencia obligatoria o un mod es para otra versión de Minecraft.")
+        if "mixinapplyerror" in low or "invalidinjectionexception" in low or "mixintransformererror" in low:
+            diagnosticos.append("• Un mod tiene un Mixin incompatible con esta versión de Minecraft (revisa o desactiva tus mods en 'Mods y Recursos').")
+        if "outofmemoryerror" in low:
+            diagnosticos.append("• Memoria RAM insuficiente: sube la RAM en el lanzador.")
+
+        if not diagnosticos:
+            diagnosticos.append("• Revisa las últimas líneas de error en el registro.")
+
+        lineas_clave = [
+            l.strip() for l in texto_total.splitlines()
+            if any(p in l.lower() for p in ("caused by:", "error:", "exception", "modresolutionexception", "requires", "incompatible"))
+        ][:6]
+
+        resumen = "\n".join(diagnosticos)
+        if lineas_clave:
+            resumen += "\n\nDetalle técnico:\n" + "\n".join(lineas_clave)
+        return resumen
 
     # --- GESTOR Y VISTA PREVIA DE SKIN (.PNG) ---
     def actualizar_texto_skin(self):
@@ -1407,7 +1998,7 @@ class MiMinecraftLauncherJava:
         for nombre in os.listdir(ruta_mods_raiz):
             sub = os.path.join(ruta_mods_raiz, nombre)
             if os.path.isdir(sub):
-                if any(f.lower().endswith(".jar") for f in os.listdir(sub)):
+                if any(f.lower().endswith((".jar", ".jar.disabled")) for f in os.listdir(sub)):
                     hay_jars_en_subcarpetas = True
                     break
 
@@ -1428,45 +2019,6 @@ class MiMinecraftLauncherJava:
             shutil.copy2(os.path.join(ruta_mods_ver, jar), os.path.join(ruta_mods_raiz, jar))
 
     # --- SEEDCRACKERX (SOLO EDICIÓN PRIVADA) ---
-    def _peticion_http_texto(self, url):
-        if os.name == "nt":
-            res = subprocess.run(
-                [
-                    "curl.exe", "-sL",
-                    "-H", "User-Agent: JLauncher-SeedCrackerCheck",
-                    "-H", "Accept: application/vnd.github+json",
-                    url
-                ],
-                capture_output=True,
-                text=True,
-                timeout=20,
-                creationflags=subprocess.CREATE_NO_WINDOW
-            )
-            if res.returncode != 0 or not res.stdout.strip():
-                raise Exception(res.stderr or "Sin respuesta desde GitHub.")
-            return res.stdout
-        req = urllib.request.Request(url, headers={"User-Agent": "JLauncher-SeedCrackerCheck"})
-        with urllib.request.urlopen(req, timeout=20) as resp:
-            return resp.read().decode("utf-8")
-
-    def _descargar_archivo(self, url, ruta_destino):
-        if os.name == "nt":
-            res = subprocess.run(
-                ["curl.exe", "-sL", "-o", ruta_destino, url],
-                capture_output=True,
-                text=True,
-                timeout=60,
-                creationflags=subprocess.CREATE_NO_WINDOW
-            )
-            if res.returncode != 0 or not os.path.exists(ruta_destino) or os.path.getsize(ruta_destino) < 50_000:
-                if os.path.exists(ruta_destino):
-                    os.remove(ruta_destino)
-                raise Exception("La descarga de SeedCrackerX quedó incompleta.")
-        else:
-            req = urllib.request.Request(url, headers={"User-Agent": "JLauncher-SeedCrackerCheck"})
-            with urllib.request.urlopen(req, timeout=60) as resp, open(ruta_destino, "wb") as f:
-                f.write(resp.read())
-
     def iniciar_busqueda_seedcrackerx(self):
         if not ES_PRIVADA:
             return
@@ -1481,7 +2033,7 @@ class MiMinecraftLauncherJava:
 
     def _buscar_seedcrackerx_worker(self, dir_inst, version_mc):
         try:
-            texto = self._peticion_http_texto(SEEDCRACKERX_API)
+            texto = self._peticion_http_texto(SEEDCRACKERX_API, {"Accept": "application/vnd.github+json"})
             releases = json.loads(texto)
             if not isinstance(releases, list):
                 raise Exception("Respuesta inesperada de la API de GitHub.")
@@ -1555,7 +2107,8 @@ class MiMinecraftLauncherJava:
             carpeta_ver = os.path.join(dir_inst, "mods", version_mc)
             os.makedirs(carpeta_ver, exist_ok=True)
             destino = os.path.join(carpeta_ver, nombre_jar)
-            self._descargar_archivo(url_jar, destino)
+            self._descargar_archivo(url_jar, destino, verificar_zip=True)
+            self.root.after(0, self.refrescar_lista_mods)
             self.root.after(0, lambda: messagebox.showinfo(
                 "Descarga completada",
                 f"{nombre_jar} se guardó en:\n{carpeta_ver}"
@@ -1689,7 +2242,6 @@ class MiMinecraftLauncherJava:
                     callback=callback
                 )
 
-            # Verifica Java exacto (8 / 17 / 21 / 25) según la versión de Minecraft
             major_java = self._leer_java_major_version(version_base)
             ruta_java = self._buscar_java_local(major_java)
             if major_java and not ruta_java:
@@ -1742,16 +2294,19 @@ class MiMinecraftLauncherJava:
             )
             duracion = time.time() - inicio
 
-            if duracion < 4:
+            if duracion < 4 or resultado.returncode != 0:
                 ruta_log = os.path.join(dir_inst, "ultimo_log_java.txt")
+                diagnostico = self._diagnosticar_crash(dir_inst, resultado.stdout, resultado.stderr)
                 with open(ruta_log, "w", encoding="utf-8") as f:
+                    f.write("DIAGNÓSTICO:\n" + diagnostico + "\n\n")
                     f.write("COMANDO EJECUTADO:\n" + " ".join(comando) + "\n\n")
                     f.write("SALIDA:\n" + resultado.stdout + "\n\n")
                     f.write("ERRORES:\n" + resultado.stderr)
-                self.root.after(0, lambda: messagebox.showerror(
-                    "Minecraft se cerró rápido",
-                    f"El juego se cerró en {duracion:.1f}s.\nRevisa el archivo:\n{ruta_log}"
+                self.root.after(0, lambda d=diagnostico, r=ruta_log: messagebox.showerror(
+                    "Minecraft se cerró con error",
+                    f"Diagnóstico automático:\n{d}\n\nRegistro completo en:\n{r}"
                 ))
+            self.root.after(0, self.refrescar_lista_mundos)
             self.actualizar_estado("Listo para jugar")
 
         except Exception as e:
