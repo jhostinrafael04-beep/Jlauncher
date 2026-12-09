@@ -19,7 +19,77 @@ permissions:
 jobs:
   compilar-launcher:
     if: github.event_name != 'schedule'
-    name: Compilar Launcher (.exe)
+    name: Compilar JLauncher (Privado)
+    runs-on: windows-latest
+    steps:
+      - name: Descargar codigo
+        uses: actions/checkout@v4
+
+      - name: Configurar Python
+        uses: setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Instalar dependencias y PyInstaller
+        run: |
+          pip install -r launcher/requirements.txt
+          pip install pyinstaller
+
+      - name: Generar icono .ico propio
+        run: |
+          python -c '
+          import struct
+          w, h = 32, 32
+          pixels = bytearray()
+          for y in range(h):
+              for x in range(w):
+                  borde = (x < 2 or x >= 30 or y < 2 or y >= 30)
+                  if borde:
+                      r, g, b, a = 15, 23, 42, 255
+                  elif y >= 22:
+                      # Césped arriba (recordar BMP es bottom-up: y>=22 es la parte superior)
+                      shade = 15 if (x + y) % 3 == 0 else 0
+                      r, g, b, a = 34 + shade, 197 - shade, 94, 255
+                  else:
+                      # Tierra + veta diamante en el centro
+                      diam = (12 <= x <= 19 and 9 <= y <= 16 and (x + y) % 2 == 0)
+                      if diam:
+                          r, g, b, a = 56, 189, 248, 255
+                      else:
+                          shade = 10 if (x * 3 + y) % 4 == 0 else 0
+                          r, g, b, a = 120 - shade, 82 - shade, 54 - shade, 255
+                  pixels.extend((b, g, r, a))
+          bmp_hdr = struct.pack("<IIIHHIIIIII", 40, w, h * 2, 1, 32, 0, len(pixels), 0, 0, 0, 0)
+          and_mask = b"\x00" * (w * h // 8)
+          ico_hdr = struct.pack("<HHH", 0, 1, 1)
+          ico_dir = struct.pack("<BBBBHHII", w, h, 0, 0, 1, 32, len(bmp_hdr) + len(pixels) + len(and_mask), 22)
+          open("launcher/icono.ico", "wb").write(ico_hdr + ico_dir + bmp_hdr + pixels + and_mask)
+          '
+
+      - name: Generar ejecutable JLauncher.exe (Privado)
+        env:
+          MI_TOKEN: ${{ secrets.TOKEN_ACTUALIZADOR }}
+        run: |
+          Set-Content -Path launcher/secret_key.py -Value "TOKEN = '$env:MI_TOKEN'" -Encoding utf8
+          @"
+          EDICION = 'PRIVADA'
+          GITHUB_REPO = 'jhostinrafael04-beep/Jlauncher'
+          RELEASE_TAG = 'ultima-compilacion'
+          EXE_NOMBRE = 'JLauncher.exe'
+          TITULO = 'JLauncher Pro - Minecraft Java'
+          "@ | Set-Content -Path launcher/edicion.py -Encoding utf8
+          pyinstaller --onefile --windowed --paths launcher --icon launcher/icono.ico --name "JLauncher" launcher/launcher_java.py
+
+      - name: Publicar JLauncher.exe en Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ultima-compilacion
+          name: Ultima Compilacion (Launcher + Mods)
+          files: dist/JLauncher.exe
+
+  compilar-launcher-amigos:
+    if: github.event_name != 'schedule'
+    name: Compilar JLauncher-Amigos (Limpio)
     runs-on: windows-latest
     steps:
       - name: Descargar codigo
@@ -35,19 +105,53 @@ jobs:
           pip install -r launcher/requirements.txt
           pip install pyinstaller
 
-      - name: Generar ejecutable .exe
-        env:
-          MI_TOKEN: ${{ secrets.TOKEN_ACTUALIZADOR }}
+      - name: Generar icono .ico propio
         run: |
-          Set-Content -Path launcher/secret_key.py -Value "TOKEN = '$env:MI_TOKEN'" -Encoding utf8
-          pyinstaller --onefile --windowed --paths launcher --name "JLauncher" launcher/launcher_java.py
+          python -c '
+          import struct
+          w, h = 32, 32
+          pixels = bytearray()
+          for y in range(h):
+              for x in range(w):
+                  borde = (x < 2 or x >= 30 or y < 2 or y >= 30)
+                  if borde:
+                      r, g, b, a = 15, 23, 42, 255
+                  elif y >= 22:
+                      shade = 15 if (x + y) % 3 == 0 else 0
+                      r, g, b, a = 34 + shade, 197 - shade, 94, 255
+                  else:
+                      shade = 10 if (x * 3 + y) % 4 == 0 else 0
+                      r, g, b, a = 120 - shade, 82 - shade, 54 - shade, 255
+                  pixels.extend((b, g, r, a))
+          bmp_hdr = struct.pack("<IIIHHIIIIII", 40, w, h * 2, 1, 32, 0, len(pixels), 0, 0, 0, 0)
+          and_mask = b"\x00" * (w * h // 8)
+          ico_hdr = struct.pack("<HHH", 0, 1, 1)
+          ico_dir = struct.pack("<BBBBHHII", w, h, 0, 0, 1, 32, len(bmp_hdr) + len(pixels) + len(and_mask), 22)
+          open("launcher/icono.ico", "wb").write(ico_hdr + ico_dir + bmp_hdr + pixels + and_mask)
+          '
 
-      - name: Publicar Launcher en Release
+      - name: Generar ejecutable JLauncher-Amigos.exe
+        env:
+          MI_TOKEN_AMIGOS: ${{ secrets.TOKEN_AMIGOS_LECTURA }}
+        run: |
+          Set-Content -Path launcher/secret_key.py -Value "TOKEN = '$env:MI_TOKEN_AMIGOS'" -Encoding utf8
+          @"
+          EDICION = 'AMIGOS'
+          GITHUB_REPO = 'jhostinrafael04-beep/JLauncher-Amigos'
+          RELEASE_TAG = 'ultima-compilacion'
+          EXE_NOMBRE = 'JLauncher-Amigos.exe'
+          TITULO = 'JLauncher - Minecraft Java'
+          "@ | Set-Content -Path launcher/edicion.py -Encoding utf8
+          pyinstaller --onefile --windowed --paths launcher --icon launcher/icono.ico --name "JLauncher-Amigos" launcher/launcher_java.py
+
+      - name: Publicar JLauncher-Amigos en su Repo Privado
         uses: softprops/action-gh-release@v2
         with:
+          token: ${{ secrets.TOKEN_AMIGOS_SUBIDA }}
+          repository: jhostinrafael04-beep/JLauncher-Amigos
           tag_name: ultima-compilacion
-          name: Ultima Compilacion (Launcher + Mods)
-          files: dist/JLauncher.exe
+          name: JLauncher Amigos
+          files: dist/JLauncher-Amigos.exe
 
   compilar-mod:
     if: github.event_name != 'schedule'
