@@ -1,0 +1,25 @@
+modLoader="javafml"
+loaderVersion="[47,)"
+license="MIT"
+
+[[mods]]
+modId="mixray"
+version="${file.jarVersion}"
+displayName="Mi X-Ray"
+description='''
+X-Ray, Vision Nocturna permanente y Radar en Vivo para Forge 1.20.1.
+'''
+
+[[dependencies.mixray]]
+modId="forge"
+mandatory=true
+versionRange="[47,)"
+ordering="NONE"
+side="CLIENT"
+
+[[dependencies.mixray]]
+modId="minecraft"
+mandatory=true
+versionRange="[1.20.1,1.20.2)"
+ordering="NONE"
+side="CLIENT"
