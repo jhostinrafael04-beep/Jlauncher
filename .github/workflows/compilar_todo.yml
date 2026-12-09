@@ -3,13 +3,22 @@ name: Compilar Launcher y Mod Multiversion
 on:
   push:
     branches: [ main, master ]
+  schedule:
+    - cron: '0 8 * * *'
   workflow_dispatch:
+    inputs:
+      nueva_version_mc:
+        description: 'Versión moderna extra a compilar (ej. 26.4). Déjalo vacío para detectar la última.'
+        required: false
+        default: ''
 
 permissions:
   contents: write
+  issues: write
 
 jobs:
   compilar-launcher:
+    if: github.event_name != 'schedule'
     name: Compilar Launcher (.exe)
     runs-on: windows-latest
     steps:
@@ -41,6 +50,7 @@ jobs:
           files: dist/JLauncher.exe
 
   compilar-mod:
+    if: github.event_name != 'schedule'
     name: Compilar Mod Fabric (${{ matrix.mc }})
     runs-on: ubuntu-latest
     strategy:
@@ -101,15 +111,80 @@ jobs:
             mod-fabric/build/libs/*.jar
             !mod-fabric/build/libs/*-sources.jar
 
-  compilar-mod-moderno:
-    name: Compilar Mod Moderno (${{ matrix.mc }})
+  verificar-version-moderna:
+    name: Verificar última versión de Minecraft
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - mc: "26.3"
-            loader: "0.20.1"
+    outputs:
+      mc_version: ${{ steps.check.outputs.mc_version }}
+      loader_version: ${{ steps.check.outputs.loader_version }}
+      should_build: ${{ steps.check.outputs.should_build }}
+    steps:
+      - name: Consultar Mojang, Fabric y Releases
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_MC: ${{ github.event.inputs.nueva_version_mc }}
+          EVENTO: ${{ github.event_name }}
+          REPO: ${{ github.repository }}
+        run: |
+          python3 - << 'EOF'
+          import json, os, urllib.request
+
+          def get_json(url, headers=None):
+              req = urllib.request.Request(url, headers=headers or {"User-Agent": "GitHub-Actions"})
+              with urllib.request.urlopen(req, timeout=15) as r:
+                  return json.loads(r.read().decode("utf-8"))
+
+          mc_ver = os.environ.get("INPUT_MC", "").strip()
+          if not mc_ver:
+              mc_ver = "26.3"
+              try:
+                  manifest = get_json("https://piston-meta.mojang.com/mc/game/version_manifest_v2.json")
+                  latest = manifest.get("latest", {}).get("release", "")
+                  if latest and latest.split(".")[0].isdigit() and int(latest.split(".")[0]) >= 26:
+                      mc_ver = latest
+              except Exception:
+                  pass
+
+          loader_ver = "0.20.1"
+          try:
+              loaders = get_json("https://meta.fabricmc.net/v2/versions/loader")
+              for item in loaders:
+                  if item.get("stable"):
+                      loader_ver = item["version"]
+                      break
+          except Exception:
+              pass
+
+          should_build = "true"
+          if os.environ.get("EVENTO") == "schedule":
+              try:
+                  rel = get_json(
+                      f"https://api.github.com/repos/{os.environ['REPO']}/releases/tags/ultima-compilacion",
+                      headers={
+                          "User-Agent": "GitHub-Actions",
+                          "Authorization": f"Bearer {os.environ['GH_TOKEN']}",
+                          "Accept": "application/vnd.github+json"
+                      }
+                  )
+                  assets = [a.get("name", "") for a in rel.get("assets", [])]
+                  if any(f"-mc{mc_ver}.jar" in name for name in assets):
+                      should_build = "false"
+              except Exception:
+                  pass
+
+          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+              out.write(f"mc_version={mc_ver}\n")
+              out.write(f"loader_version={loader_ver}\n")
+              out.write(f"should_build={should_build}\n")
+          print(f"Target MC: {mc_ver} | Loader: {loader_ver} | Build: {should_build}")
+          EOF
+
+  compilar-mod-moderno:
+    needs: verificar-version-moderna
+    if: needs.verificar-version-moderna.outputs.should_build == 'true'
+    name: Compilar Mod Moderno (${{ needs.verificar-version-moderna.outputs.mc_version }})
+    runs-on: ubuntu-latest
 
     steps:
       - name: Descargar codigo
@@ -126,12 +201,14 @@ jobs:
         with:
           gradle-version: '9.8.0'
 
-      - name: Compilar Mod para Minecraft ${{ matrix.mc }}
+      - name: Compilar Mod para Minecraft ${{ needs.verificar-version-moderna.outputs.mc_version }}
         working-directory: ./mod-fabric-moderno
         run: |
+          set -o pipefail
           gradle build \
-            -Pminecraft_version=${{ matrix.mc }} \
-            -Ploader_version=${{ matrix.loader }}
+            -Pminecraft_version=${{ needs.verificar-version-moderna.outputs.mc_version }} \
+            -Ploader_version=${{ needs.verificar-version-moderna.outputs.loader_version }} \
+            2>&1 | tee ../build_moderno.log
 
       - name: Publicar Mod Moderno en Release
         uses: softprops/action-gh-release@v2
@@ -141,3 +218,41 @@ jobs:
           files: |
             mod-fabric-moderno/build/libs/*.jar
             !mod-fabric-moderno/build/libs/*-sources.jar
+
+      - name: Avisar qué cambió si falla la compilación
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MC_VER: ${{ needs.verificar-version-moderna.outputs.mc_version }}
+        run: |
+          python3 - << 'EOF'
+          import os, subprocess
+
+          mc = os.environ["MC_VER"]
+          lineas_error = []
+          if os.path.exists("build_moderno.log"):
+              with open("build_moderno.log", "r", encoding="utf-8", errors="ignore") as f:
+                  for linea in f:
+                      low = linea.lower()
+                      if any(p in low for p in ("error:", "cannot find symbol", "incompatible types", "mixin", "failed", "what went wrong")):
+                          lineas_error.append(linea.rstrip())
+
+          resumen = "\n".join(lineas_error[:25]) or "Revisa el registro completo en la pestaña Actions."
+          titulo = f"[Auto] Error al compilar MiXray para Minecraft {mc}"
+          cuerpo = (
+              f"El compilador automático falló al intentar adaptar **MiXray** a **Minecraft {mc}**.\n\n"
+              f"### Qué cambió / errores detectados:\n```text\n{resumen}\n```\n\n"
+              f"Copia este mensaje en el chat para corregir la clase afectada."
+          )
+
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as s:
+              s.write(f"## ⚠️ {titulo}\n```text\n{resumen}\n```\n")
+
+          # Evita duplicar el aviso si ya existe un Issue abierto para esta versión
+          check = subprocess.run(
+              ["gh", "issue", "list", "--state", "open", "--search", f'"{titulo}" in:title', "--json", "number"],
+              capture_output=True, text=True
+          )
+          if check.returncode == 0 and check.stdout.strip() in ("[]", ""):
+              subprocess.run(["gh", "issue", "create", "--title", titulo, "--body", cuerpo], check=False)
+          EOF
