@@ -1,4 +1,5 @@
 import json
+import math
 import os
 import socket
 import subprocess
@@ -8,12 +9,6 @@ import tkinter as tk
 from tkinter import ttk, messagebox
 import minecraft_launcher_lib
 import updater
-
-try:
-    from motor_semilla import BuscadorSemilla, CONFIG_MINERALES
-except ImportError:
-    BuscadorSemilla = None
-    CONFIG_MINERALES = {}
 
 MINERALES_DATA = {
     "Diamante": {
@@ -98,6 +93,21 @@ MINERALES_DATA = {
     }
 }
 
+MINERALES_RADAR = [
+    "Diamante",
+    "Escombros (Netherite)",
+    "Hierro",
+    "Oro",
+    "Cobre",
+    "Redstone",
+    "Lapislázuli",
+    "Carbón",
+    "Esmeralda",
+    "Cuarzo",
+    "Cofres / Barriles",
+    "Todos"
+]
+
 
 class MiMinecraftLauncherJava:
     def __init__(self, root):
@@ -118,8 +128,8 @@ class MiMinecraftLauncherJava:
         os.makedirs(os.path.join(self.directorio_juego, "mods"), exist_ok=True)
 
         self.sock_udp = None
-        self.buscador = BuscadorSemilla() if BuscadorSemilla else None
-        self.ultima_pos = None  # (px, py, pz, dim_raw, bioma)
+        self.ultima_pos = None          # (px, py, pz, dim_raw, bioma)
+        self.minerales_en_vivo = {}     # {"Diamante": [(x, y, z), ...], ...}
 
         self.config = self.cargar_config()
         self.crear_interfaz()
@@ -138,7 +148,6 @@ class MiMinecraftLauncherJava:
             "ram": "2G",
             "usar_fabric": True,
             "puerto": "25599",
-            "seed": "",
             "mineral_radar": "Diamante"
         }
 
@@ -149,7 +158,6 @@ class MiMinecraftLauncherJava:
             "ram": self.combo_ram.get().strip(),
             "usar_fabric": self.usar_fabric.get(),
             "puerto": self.entrada_puerto.get().strip(),
-            "seed": self.entrada_seed.get().strip(),
             "mineral_radar": self.combo_mineral_radar.get()
         }
         with open(self.archivo_config, "w", encoding="utf-8") as f:
@@ -193,7 +201,7 @@ class MiMinecraftLauncherJava:
 
         notebook.add(tab_jugar, text="  Lanzador Java  ")
         notebook.add(tab_calc, text="  Calculadora  ")
-        notebook.add(tab_radar, text="  Radar por Semilla  ")
+        notebook.add(tab_radar, text="  Radar en Vivo  ")
 
         # --- PESTAÑA 1: LANZADOR ---
         ttk.Label(tab_jugar, text="Configuración del Perfil", font=("Segoe UI", 12, "bold")).pack(pady=(0, 12))
@@ -297,41 +305,32 @@ class MiMinecraftLauncherJava:
             command=self.reiniciar_receptor_udp
         ).pack(side=tk.LEFT)
 
-        # --- PESTAÑA 3: RADAR POR SEMILLA ---
-        ttk.Label(tab_radar, text="Radar de Coordenadas Exactas (1.18 - 26.3+)", font=("Segoe UI", 10, "bold")).pack(anchor=tk.W, pady=(0, 8))
-
-        fila_seed = ttk.Frame(tab_radar)
-        fila_seed.pack(fill=tk.X, pady=(0, 8))
-        ttk.Label(fila_seed, text="Semilla (Seed):").pack(side=tk.LEFT)
-        self.entrada_seed = ttk.Entry(fila_seed)
-        self.entrada_seed.insert(0, self.config.get("seed", ""))
-        self.entrada_seed.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(6, 6))
-        ttk.Button(fila_seed, text="Aplicar", command=self.aplicar_seed_radar).pack(side=tk.RIGHT)
+        # --- PESTAÑA 3: RADAR EN VIVO (UN JUGADOR Y SERVIDORES) ---
+        ttk.Label(tab_radar, text="Radar de Minerales Reales (Radio ±18 bloques)", font=("Segoe UI", 10, "bold")).pack(anchor=tk.W, pady=(0, 8))
 
         fila_filtros = ttk.Frame(tab_radar)
         fila_filtros.pack(fill=tk.X, pady=(0, 8))
-        ttk.Label(fila_filtros, text="Mineral:").pack(side=tk.LEFT)
+        ttk.Label(fila_filtros, text="Rastrear:").pack(side=tk.LEFT)
 
-        lista_minerales_radar = list(CONFIG_MINERALES.keys()) if CONFIG_MINERALES else ["Diamante", "Hierro", "Oro", "Escombros (Netherite)"]
-        self.combo_mineral_radar = ttk.Combobox(fila_filtros, values=lista_minerales_radar, state="readonly", width=22)
+        self.combo_mineral_radar = ttk.Combobox(fila_filtros, values=MINERALES_RADAR, state="readonly", width=22)
         mineral_guardado = self.config.get("mineral_radar", "Diamante")
-        self.combo_mineral_radar.set(mineral_guardado if mineral_guardado in lista_minerales_radar else lista_minerales_radar[0])
-        self.combo_mineral_radar.pack(side=tk.LEFT, padx=(6, 10))
+        self.combo_mineral_radar.set(mineral_guardado if mineral_guardado in MINERALES_RADAR else "Diamante")
+        self.combo_mineral_radar.pack(side=tk.LEFT, padx=(6, 12))
         self.combo_mineral_radar.bind("<<ComboboxSelected>>", lambda e: self.actualizar_radar())
 
-        self.var_solo_capa = tk.BooleanVar(value=True)
+        self.var_solo_capa = tk.BooleanVar(value=False)
         ttk.Checkbutton(
             fila_filtros,
-            text="Solo mi capa (±6)",
+            text="Solo cerca de mi Y (±6)",
             variable=self.var_solo_capa,
             command=self.actualizar_radar
         ).pack(side=tk.LEFT)
 
         self.lbl_pos_radar = ttk.Label(
             tab_radar,
-            text="Posición en vivo: Esperando coordenadas (X, Y, Z, Bioma) desde el juego...",
+            text="Posición: Esperando datos en vivo desde Minecraft...",
             foreground="gray",
-            wraplength=455
+            wraplength=460
         )
         self.lbl_pos_radar.pack(fill=tk.X, pady=(2, 8))
 
@@ -339,8 +338,8 @@ class MiMinecraftLauncherJava:
 
         self.lbl_resultado_radar = ttk.Label(
             tab_radar,
-            text="Ingresa tu semilla arriba para calcular las vetas más cercanas.",
-            wraplength=455,
+            text="Entra a un mundo o servidor para detectar minerales reales cercanos.",
+            wraplength=465,
             justify=tk.LEFT,
             font=("Consolas", 9)
         )
@@ -415,24 +414,43 @@ class MiMinecraftLauncherJava:
     def escuchar_coordenadas(self):
         while self.var_sync.get() and self.sock_udp:
             try:
-                datos, _ = self.sock_udp.recvfrom(1024)
+                datos, _ = self.sock_udp.recvfrom(8192)
                 mensaje = datos.decode("utf-8").strip()
 
-                # Formato nuevo: X,Y,Z,DIMENSION,BIOMA
-                if "," in mensaje:
-                    partes = mensaje.split(",")
-                    if len(partes) >= 4:
-                        px = float(partes[0])
-                        py = float(partes[1])
-                        pz = float(partes[2])
-                        dim_raw = partes[3].strip()
-                        bioma = partes[4].strip() if len(partes) > 4 else "minecraft:plains"
+                # Formato en vivo con escaneo real: POS|x|y|z|dim|bioma + líneas ORE|cat|x,y,z;...
+                if mensaje.startswith("POS|"):
+                    lineas = mensaje.splitlines()
+                    cabecera = lineas[0].split("|")
+                    if len(cabecera) >= 5:
+                        px = int(float(cabecera[1]))
+                        py = int(float(cabecera[2]))
+                        pz = int(float(cabecera[3]))
+                        dim_raw = cabecera[4].strip()
+                        bioma = cabecera[5].strip() if len(cabecera) > 5 else "minecraft:plains"
                         dim_calc = "Nether" if "nether" in dim_raw.lower() else "Overworld"
 
-                        self.root.after(0, lambda y=str(int(py)), d=dim_calc: self.actualizar_desde_juego(y, d))
-                        self.root.after(0, lambda x=px, y=py, z=pz, dr=dim_raw, b=bioma: self.actualizar_radar_desde_juego(x, y, z, dr, b))
+                        minerales_scan = {}
+                        for linea in lineas[1:]:
+                            if linea.startswith("ORE|"):
+                                partes_ore = linea.split("|", 2)
+                                if len(partes_ore) == 3 and partes_ore[2]:
+                                    cat = partes_ore[1]
+                                    coords = []
+                                    for item in partes_ore[2].split(";"):
+                                        xyz = item.split(",")
+                                        if len(xyz) == 3:
+                                            coords.append((int(xyz[0]), int(xyz[1]), int(xyz[2])))
+                                    if coords:
+                                        minerales_scan[cat] = coords
 
-                # Formato clásico actual: Y|Dim
+                        self.root.after(0, lambda y=str(py), d=dim_calc: self.actualizar_desde_juego(y, d))
+                        self.root.after(
+                            0,
+                            lambda x=px, y=py, z=pz, dr=dim_raw, b=bioma, ms=minerales_scan:
+                            self.actualizar_radar_en_vivo(x, y, z, dr, b, ms)
+                        )
+
+                # Compatibilidad con formato antiguo: Y|Dim
                 elif "|" in mensaje:
                     y_str, dim_raw = mensaje.split("|", 1)
                     dim_calc = "Nether" if "nether" in dim_raw.lower() else "Overworld"
@@ -449,83 +467,72 @@ class MiMinecraftLauncherJava:
         self.combo_dim.set(dim)
         self.calcular_por_altura()
 
-    def aplicar_seed_radar(self):
-        self.guardar_config()
-        self.actualizar_radar()
-
-    def actualizar_radar_desde_juego(self, px, py, pz, dim_raw, bioma):
+    def actualizar_radar_en_vivo(self, px, py, pz, dim_raw, bioma, minerales_scan):
         self.ultima_pos = (px, py, pz, dim_raw, bioma)
+        self.minerales_en_vivo = minerales_scan
         self.lbl_pos_radar.config(
-            text=f"Posición: X:{int(px)} Y:{int(py)} Z:{int(pz)} | {dim_raw} | {bioma}",
+            text=f"Posición: X:{px} Y:{py} Z:{pz} | {dim_raw} | {bioma}",
             foreground="#1a4d2e"
         )
         self.actualizar_radar()
 
+    @staticmethod
+    def _direccion_completa(px, py, pz, vx, vy, vz):
+        dx = vx - px
+        dy = vy - py
+        dz = vz - pz
+
+        dir_z = "Sur(+Z)" if dz > 1 else ("Norte(-Z)" if dz < -1 else "")
+        dir_x = "Este(+X)" if dx > 1 else ("Oeste(-X)" if dx < -1 else "")
+        horiz = "-".join([p for p in (dir_z, dir_x) if p]) or "Aquí"
+
+        if dy > 1:
+            vert = f"Sube {dy}"
+        elif dy < -1:
+            vert = f"Baja {abs(dy)}"
+        else:
+            vert = "Misma Y"
+
+        return f"{horiz} | {vert}"
+
     def actualizar_radar(self):
-        if not self.buscador:
-            self.lbl_resultado_radar.config(
-                text="Error: No se encontró el módulo launcher/motor_semilla.py.",
-                foreground="red"
-            )
-            return
-
-        seed_txt = self.entrada_seed.get().strip()
-        if not seed_txt:
-            self.lbl_resultado_radar.config(
-                text="Escribe una semilla arriba (ej. 123456789) y pulsa Aplicar.",
-                foreground="gray"
-            )
-            return
-
-        try:
-            world_seed = int(seed_txt)
-        except ValueError:
-            self.lbl_resultado_radar.config(
-                text="La semilla debe ser un número entero (puede incluir el signo -).",
-                foreground="red"
-            )
-            return
-
         if not self.ultima_pos:
+            return
+
+        px, py, pz, _, _ = self.ultima_pos
+        filtro = self.combo_mineral_radar.get()
+        solo_capa = self.var_solo_capa.get()
+
+        candidatos = []
+        if filtro == "Todos":
+            for cat, coords in self.minerales_en_vivo.items():
+                for vx, vy, vz in coords:
+                    if solo_capa and abs(vy - py) > 6:
+                        continue
+                    dist = round(math.dist((px, py, pz), (vx, vy, vz)), 1)
+                    candidatos.append((dist, cat, vx, vy, vz))
+        else:
+            for vx, vy, vz in self.minerales_en_vivo.get(filtro, []):
+                if solo_capa and abs(vy - py) > 6:
+                    continue
+                dist = round(math.dist((px, py, pz), (vx, vy, vz)), 1)
+                candidatos.append((dist, filtro, vx, vy, vz))
+
+        candidatos.sort(key=lambda item: item[0])
+
+        if not candidatos:
             self.lbl_resultado_radar.config(
-                text="Semilla lista. Esperando coordenadas completas (X, Y, Z, Bioma) desde Minecraft...",
+                text=f"No hay vetas reales de '{filtro}' en un radio de ±18 bloques.",
                 foreground="gray"
             )
             return
 
-        px, py, pz, dim_raw, bioma = self.ultima_pos
-        mineral = self.combo_mineral_radar.get()
+        lineas = [f"Vetas reales más cercanas ({filtro}):\n"]
+        for i, (dist, cat, vx, vy, vz) in enumerate(candidatos[:6], 1):
+            dir_txt = self._direccion_completa(px, py, pz, vx, vy, vz)
+            etiqueta = f"[{cat[:4]}] " if filtro == "Todos" else ""
+            lineas.append(f"{i}. {etiqueta}X:{vx:>4} Y:{vy:>3} Z:{vz:>4} | {dist:>4}m | {dir_txt}")
 
-        try:
-            vetas = self.buscador.buscar_cercanos(
-                world_seed=world_seed,
-                px=px,
-                py=py,
-                pz=pz,
-                bioma=bioma,
-                mineral=mineral,
-                radio_chunks=2,
-                solo_mi_capa=self.var_solo_capa.get()
-            )
-        except Exception as e:
-            self.lbl_resultado_radar.config(
-                text=f"Error al calcular en motor_semilla.py:\n{e}",
-                foreground="red"
-            )
-            return
-
-        if not vetas:
-            self.lbl_resultado_radar.config(
-                text=f"No se encontraron vetas cercanas de {mineral} con el filtro actual.",
-                foreground="gray"
-            )
-            return
-
-        lineas = [f"Vetas más cercanas de {mineral}:\n"]
-        for i, v in enumerate(vetas, 1):
-            lineas.append(
-                f"{i}. X:{v['x']:>5}  Y:{v['y']:>3}  Z:{v['z']:>5}  | {v['distancia']:>4}m | {v['direccion']}"
-            )
         self.lbl_resultado_radar.config(text="\n".join(lineas), foreground="black")
 
     def abrir_carpeta_mods(self):
@@ -548,6 +555,8 @@ class MiMinecraftLauncherJava:
         usuario = self.entrada_usuario.get().strip()
         version = self.combo_version.get().strip()
         ram = self.combo_ram.get().strip()
+        puerto_txt = self.entrada_puerto.get().strip()
+        puerto = puerto_txt if puerto_txt.isdigit() else "25599"
 
         if not usuario or not version:
             messagebox.showwarning("Datos incompletos", "Ingresa un nombre de usuario y una versión.")
@@ -555,10 +564,10 @@ class MiMinecraftLauncherJava:
 
         self.guardar_config()
         self.boton_jugar.config(state=tk.DISABLED)
-        hilo = threading.Thread(target=self.instalar_y_lanzar, args=(usuario, version, ram), daemon=True)
+        hilo = threading.Thread(target=self.instalar_y_lanzar, args=(usuario, version, ram, puerto), daemon=True)
         hilo.start()
 
-    def instalar_y_lanzar(self, usuario, version_base, ram):
+    def instalar_y_lanzar(self, usuario, version_base, ram, puerto):
         callback = {
             "setStatus": self.actualizar_estado,
             "setProgress": self.actualizar_progreso,
@@ -601,7 +610,7 @@ class MiMinecraftLauncherJava:
                 "username": usuario,
                 "uuid": str(uuid.uuid3(uuid.NAMESPACE_DNS, usuario)),
                 "token": "0",
-                "jvmArguments": [f"-Xmx{ram}", "-Xms1G"],
+                "jvmArguments": [f"-Xmx{ram}", "-Xms1G", f"-Dradar.port={puerto}"],
                 "launcherName": "MiLauncherJava",
                 "launcherVersion": "1.2"
             }
