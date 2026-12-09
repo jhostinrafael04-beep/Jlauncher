@@ -1,21 +1,22 @@
 package com.example.mixin;
 
 import com.example.MiXrayClient;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.OptionInstance;
 import org.spongepowered.asm.mixin.Mixin;
-import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(OptionInstance.class)
-public abstract class LightmapMixin<T> {
-    @Shadow public abstract String toString();
-
+public class LightmapMixin<T> {
     @Inject(method = "get", at = @At("HEAD"), cancellable = true)
     private void brilloMaximoEnXray(CallbackInfoReturnable<T> cir) {
-        if (MiXrayClient.xrayActivo && this.toString().contains("gamma")) {
-            cir.setReturnValue((T) Double.valueOf(15.0));
+        if (MiXrayClient.xrayActivo) {
+            Minecraft client = Minecraft.getInstance();
+            if (client != null && client.options != null && (Object) this == client.options.gamma()) {
+                cir.setReturnValue((T) Double.valueOf(15.0));
+            }
         }
     }
 }
