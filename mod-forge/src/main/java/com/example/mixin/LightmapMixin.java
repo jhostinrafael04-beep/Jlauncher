@@ -1,5 +1,6 @@
 package com.example.mixin;
 
+import com.example.MiXrayForge;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.OptionInstance;
 import org.spongepowered.asm.mixin.Mixin;
@@ -12,9 +13,11 @@ public class LightmapMixin<T> {
     @SuppressWarnings("unchecked")
     @Inject(method = "get", at = @At("HEAD"), cancellable = true)
     private void brilloMaximoSiempre(CallbackInfoReturnable<T> cir) {
-        Minecraft client = Minecraft.getInstance();
-        if (client != null && client.options != null && (Object) this == client.options.gamma()) {
-            cir.setReturnValue((T) Double.valueOf(15.0));
+        if (MiXrayForge.visionNocturnaActiva) {
+            Minecraft client = Minecraft.getInstance();
+            if (client != null && client.options != null && (Object) this == client.options.gamma()) {
+                cir.setReturnValue((T) Double.valueOf(15.0));
+            }
         }
     }
 }
