@@ -24,6 +24,9 @@ public class MiXrayClient implements ClientModInitializer {
     public static void alHacerTick(Minecraft client) {
         if (client.getWindow() == null || client.player == null || client.level == null) return;
 
+        // Mantiene la visión nocturna activa en todo momento
+        client.player.forceAddEffect(new MobEffectInstance(MobEffects.NIGHT_VISION, 300, 0, false, false), null);
+        
         if (codigoTeclaX == -1) {
             codigoTeclaX = InputConstants.getKey("key.keyboard.x").getValue();
         }
