@@ -22,19 +22,28 @@ import java.net.DatagramPacket;
 import java.net.DatagramSocket;
 import java.net.InetAddress;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 @Mod("mixray")
 @Mod.EventBusSubscriber(modid = "mixray", bus = Mod.EventBusSubscriber.Bus.FORGE, value = Dist.CLIENT)
 public class MiXrayForge {
     public static boolean xrayActivo = false;
+    public static volatile boolean visionNocturnaActiva = true;
+    public static volatile Set<Block> BLOQUES_XRAY_VISIBLES = Collections.emptySet();
+
     private static int contadorTicks = 0;
+    private static int contadorConfig = 40;
+    private static boolean visionAnterior = true;
 
     private static int ultimoX = Integer.MAX_VALUE;
     private static int ultimoY = Integer.MAX_VALUE;
@@ -85,6 +94,84 @@ public class MiXrayForge {
         BLOQUES_OBJETIVO.put(Blocks.CHEST, "Cofres / Barriles");
         BLOQUES_OBJETIVO.put(Blocks.TRAPPED_CHEST, "Cofres / Barriles");
         BLOQUES_OBJETIVO.put(Blocks.BARREL, "Cofres / Barriles");
+
+        BLOQUES_XRAY_VISIBLES = Collections.unmodifiableSet(BLOQUES_OBJETIVO.keySet());
+    }
+
+    private static boolean flagJson(String txt, String clave) {
+        return !txt.contains("\"" + clave + "\": false") && !txt.contains("\"" + clave + "\":false");
+    }
+
+    private static void recargarConfigXray() {
+        try {
+            Path ruta = Path.of("xray_config.json");
+            if (!Files.exists(ruta)) {
+                visionNocturnaActiva = true;
+                BLOQUES_XRAY_VISIBLES = Collections.unmodifiableSet(BLOQUES_OBJETIVO.keySet());
+                return;
+            }
+
+            String txt = Files.readString(ruta, StandardCharsets.UTF_8);
+            visionNocturnaActiva = flagJson(txt, "vision_nocturna");
+
+            Set<Block> nuevo = Collections.newSetFromMap(new IdentityHashMap<>());
+            if (flagJson(txt, "diamante")) {
+                nuevo.add(Blocks.DIAMOND_ORE);
+                nuevo.add(Blocks.DEEPSLATE_DIAMOND_ORE);
+            }
+            if (flagJson(txt, "hierro")) {
+                nuevo.add(Blocks.IRON_ORE);
+                nuevo.add(Blocks.DEEPSLATE_IRON_ORE);
+            }
+            if (flagJson(txt, "oro")) {
+                nuevo.add(Blocks.GOLD_ORE);
+                nuevo.add(Blocks.DEEPSLATE_GOLD_ORE);
+                nuevo.add(Blocks.NETHER_GOLD_ORE);
+            }
+            if (flagJson(txt, "escombros")) {
+                nuevo.add(Blocks.ANCIENT_DEBRIS);
+            }
+            if (flagJson(txt, "cobre")) {
+                nuevo.add(Blocks.COPPER_ORE);
+                nuevo.add(Blocks.DEEPSLATE_COPPER_ORE);
+            }
+            if (flagJson(txt, "redstone")) {
+                nuevo.add(Blocks.REDSTONE_ORE);
+                nuevo.add(Blocks.DEEPSLATE_REDSTONE_ORE);
+            }
+            if (flagJson(txt, "lapislazuli")) {
+                nuevo.add(Blocks.LAPIS_ORE);
+                nuevo.add(Blocks.DEEPSLATE_LAPIS_ORE);
+            }
+            if (flagJson(txt, "carbon")) {
+                nuevo.add(Blocks.COAL_ORE);
+                nuevo.add(Blocks.DEEPSLATE_COAL_ORE);
+            }
+            if (flagJson(txt, "esmeralda")) {
+                nuevo.add(Blocks.EMERALD_ORE);
+                nuevo.add(Blocks.DEEPSLATE_EMERALD_ORE);
+            }
+            if (flagJson(txt, "cuarzo")) {
+                nuevo.add(Blocks.NETHER_QUARTZ_ORE);
+            }
+            if (flagJson(txt, "crudos")) {
+                nuevo.add(Blocks.RAW_IRON_BLOCK);
+                nuevo.add(Blocks.RAW_COPPER_BLOCK);
+            }
+            if (flagJson(txt, "spawners")) {
+                nuevo.add(Blocks.SPAWNER);
+            }
+            if (flagJson(txt, "obsidiana")) {
+                nuevo.add(Blocks.OBSIDIAN);
+            }
+            if (flagJson(txt, "cofres")) {
+                nuevo.add(Blocks.CHEST);
+                nuevo.add(Blocks.TRAPPED_CHEST);
+                nuevo.add(Blocks.BARREL);
+            }
+
+            BLOQUES_XRAY_VISIBLES = Collections.unmodifiableSet(nuevo);
+        } catch (Exception ignored) {}
     }
 
     private static boolean noOcluye(Level level, BlockPos.MutableBlockPos p, int x, int y, int z) {
@@ -118,8 +205,18 @@ public class MiXrayForge {
         Minecraft client = Minecraft.getInstance();
         if (client.getWindow() == null || client.player == null || client.level == null) return;
 
-        // Visión nocturna permanente sin parpadeos
-        client.player.forceAddEffect(new MobEffectInstance(MobEffects.NIGHT_VISION, 300, 0, false, false), null);
+        contadorConfig++;
+        if (contadorConfig >= 40) {
+            contadorConfig = 0;
+            recargarConfigXray();
+        }
+
+        if (visionNocturnaActiva) {
+            client.player.forceAddEffect(new MobEffectInstance(MobEffects.NIGHT_VISION, 300, 0, false, false), null);
+        } else if (visionAnterior) {
+            client.player.removeEffect(MobEffects.NIGHT_VISION);
+        }
+        visionAnterior = visionNocturnaActiva;
 
         boolean presionando = client.screen == null &&
                 InputConstants.isKeyDown(client.getWindow().getWindow(), GLFW.GLFW_KEY_X);
