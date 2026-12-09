@@ -290,7 +290,7 @@ class MiMinecraftLauncherJava:
         self.var_auto_mixray = tk.BooleanVar(value=self.config.get("auto_mixray", True))
         ttk.Checkbutton(
             tab_jugar,
-            text="Auto-descargar / actualizar MiXray compatible al jugar (Fabric)",
+            text="Auto-descargar / actualizar MiXray compatible al jugar (Fabric/Forge)",
             variable=self.var_auto_mixray
         ).pack(anchor=tk.W, pady=(2, 8))
 
@@ -1001,7 +1001,7 @@ class MiMinecraftLauncherJava:
                 return json.loads(resp.read().decode("utf-8"))
         return None
 
-    def sincronizar_mixray_desde_release(self, version_base):
+    def sincronizar_mixray_desde_release(self, version_base, cargador="Fabric"):
         token = updater.obtener_token() if hasattr(updater, "obtener_token") else None
         if not token:
             return
@@ -1010,11 +1010,20 @@ class MiMinecraftLauncherJava:
             if not datos or "assets" not in datos:
                 return
 
-            assets_jar = [
-                a for a in datos.get("assets", [])
-                if a.get("name", "").startswith("mixray-") and a.get("name", "").endswith(".jar")
-                and "sources" not in a.get("name", "")
-            ]
+            if cargador == "Forge":
+                assets_jar = [
+                    a for a in datos.get("assets", [])
+                    if a.get("name", "").startswith("mixray-forge-") and a.get("name", "").endswith(".jar")
+                    and "sources" not in a.get("name", "")
+                ]
+            else:
+                assets_jar = [
+                    a for a in datos.get("assets", [])
+                    if a.get("name", "").startswith("mixray-")
+                    and not a.get("name", "").startswith("mixray-forge-")
+                    and a.get("name", "").endswith(".jar")
+                    and "sources" not in a.get("name", "")
+                ]
 
             elegido = None
             for a in assets_jar:
@@ -1022,7 +1031,12 @@ class MiMinecraftLauncherJava:
                     elegido = a
                     break
 
-            if not elegido and version_base.split(".")[0].isdigit() and int(version_base.split(".")[0]) >= 26:
+            if (
+                not elegido
+                and cargador == "Fabric"
+                and version_base.split(".")[0].isdigit()
+                and int(version_base.split(".")[0]) >= 26
+            ):
                 modernos = [a for a in assets_jar if "-mc2" in a["name"] or "-mc3" in a["name"]]
                 if modernos:
                     modernos.sort(key=lambda a: a.get("updated_at", ""), reverse=True)
@@ -1033,7 +1047,7 @@ class MiMinecraftLauncherJava:
 
             carpeta_ver = os.path.join(self.directorio_juego, "mods", version_base)
             os.makedirs(carpeta_ver, exist_ok=True)
-            ruta_meta = os.path.join(carpeta_ver, ".mixray_meta.json")
+            ruta_meta = os.path.join(carpeta_ver, f".mixray_{cargador.lower()}_meta.json")
             ruta_jar = os.path.join(carpeta_ver, elegido["name"])
 
             meta_actual = {}
@@ -1080,7 +1094,9 @@ class MiMinecraftLauncherJava:
 
             if os.path.exists(ruta_tmp) and os.path.getsize(ruta_tmp) > 5000:
                 for viejo in os.listdir(carpeta_ver):
-                    if viejo.startswith("mixray-") and viejo.endswith(".jar"):
+                    es_forge_jar = viejo.startswith("mixray-forge-") and viejo.endswith(".jar")
+                    es_fabric_jar = viejo.startswith("mixray-") and not viejo.startswith("mixray-forge-") and viejo.endswith(".jar")
+                    if (cargador == "Forge" and es_forge_jar) or (cargador == "Fabric" and es_fabric_jar):
                         try:
                             os.remove(os.path.join(carpeta_ver, viejo))
                         except Exception:
@@ -1305,7 +1321,7 @@ class MiMinecraftLauncherJava:
             if cargador == "Fabric":
                 if auto_mixray:
                     self.actualizar_estado(f"Buscando actualización de MiXray para {version_base}...")
-                    self.sincronizar_mixray_desde_release(version_base)
+                    self.sincronizar_mixray_desde_release(version_base, "Fabric")
 
                 self.actualizar_estado(f"Sincronizando mods de {version_base}...")
                 self.sincronizar_mods_version(version_base)
@@ -1331,6 +1347,10 @@ class MiMinecraftLauncherJava:
                             break
 
             elif cargador == "Forge":
+                if auto_mixray:
+                    self.actualizar_estado(f"Buscando MiXray Forge para {version_base}...")
+                    self.sincronizar_mixray_desde_release(version_base, "Forge")
+
                 self.actualizar_estado(f"Sincronizando mods Forge de {version_base}...")
                 self.sincronizar_mods_version(version_base)
 
