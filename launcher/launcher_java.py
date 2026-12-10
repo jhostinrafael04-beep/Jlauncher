@@ -501,7 +501,7 @@ class MiMinecraftLauncherJava:
     def alternar_siempre_encima(self):
         self.root.attributes("-topmost", self.var_topmost.get())
 
-def crear_interfaz(self):
+    def crear_interfaz(self):
         self.barra_sup = ttk.Frame(self.root, style="Main.TFrame", padding=(12, 8, 12, 2))
         self.barra_sup.pack(fill=tk.X)
         ttk.Button(
