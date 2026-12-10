@@ -239,7 +239,7 @@ def _plano_slimes_pantano():
                     b.append((x, 1, z, "carpet", ""))
     b.append((5, 1, 0, "mob_spot", "O"))
     return b
-    GRANJAS_EFICIENTES = [
+GRANJAS_EFICIENTES = [
     {
         "id": "hierro_rapida",
         "nombre": "Granja de Hierro Ultra Rápida (Estilo IanXO4)",
