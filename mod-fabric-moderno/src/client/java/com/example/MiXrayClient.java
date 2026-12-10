@@ -5,33 +5,40 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.mojang.blaze3d.platform.InputConstants;
-import com.mojang.blaze3d.vertex.BufferBuilder;
-import com.mojang.blaze3d.vertex.DefaultVertexFormat;
-import com.mojang.blaze3d.vertex.Tesselator;
-import com.mojang.blaze3d.vertex.VertexFormat;
 import net.fabricmc.api.ClientModInitializer;
 import net.minecraft.client.Minecraft;
+import net.minecraft.core.particles.ParticleOptions;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
 
 import java.net.DatagramPacket;
 import java.net.DatagramSocket;
 import java.net.InetAddress;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.ThreadLocalRandom;
 
 public class MiXrayClient implements ClientModInitializer {
+    // --- VARIABLES REQUERIDAS POR BLOCKMIXIN Y LIGHTMAPMIXIN ---
     public static boolean xrayActivo = false;
+    public static boolean visionNocturnaActiva = true;
+    public static final Set<Block> BLOQUES_XRAY_VISIBLES = new HashSet<>();
+
     private static int contadorTicks = 0;
     private static int codigoTeclaX = -1;
 
+    // --- ESTRUCTURA DEL HOLOGRAMA ---
     public static class BloqueHolo {
         public final int x, y, z;
         public final String tipo, dir;
-        public final float r, g, b;
 
         public BloqueHolo(int x, int y, int z, String tipo, String dir) {
             this.x = x;
@@ -39,29 +46,6 @@ public class MiXrayClient implements ClientModInitializer {
             this.z = z;
             this.tipo = tipo;
             this.dir = dir;
-
-            float cr = 0.5f, cg = 0.5f, cb = 0.5f;
-            if ("water".equals(tipo)) { cr = 0.17f; cg = 0.42f; cb = 1.0f; }
-            else if ("bed".equals(tipo)) { cr = 0.88f; cg = 0.24f; cb = 0.32f; }
-            else if ("dirt".equals(tipo)) { cr = 0.49f; cg = 0.33f; cb = 0.20f; }
-            else if ("glass".equals(tipo)) { cr = 0.40f; cg = 0.84f; cb = 0.96f; }
-            else if ("hopper".equals(tipo)) { cr = 0.32f; cg = 0.35f; cb = 0.40f; }
-            else if ("chest".equals(tipo)) { cr = 0.79f; cg = 0.55f; cb = 0.23f; }
-            else if ("trapdoor".equals(tipo)) { cr = 0.61f; cg = 0.42f; cb = 0.23f; }
-            else if ("leaves".equals(tipo)) { cr = 0.23f; cg = 0.56f; cb = 0.24f; }
-            else if ("piston".equals(tipo)) { cr = 0.60f; cg = 0.60f; cb = 0.60f; }
-            else if ("observer".equals(tipo)) { cr = 0.24f; cg = 0.25f; cb = 0.28f; }
-            else if ("redstone".equals(tipo)) { cr = 0.94f; cg = 0.14f; cb = 0.24f; }
-            else if ("mob_spot".equals(tipo)) { cr = 0.66f; cg = 0.33f; cb = 0.97f; }
-            else if ("magma".equals(tipo)) { cr = 0.72f; cg = 0.23f; cb = 0.0f; }
-            else if ("campfire".equals(tipo)) { cr = 1.0f; cg = 0.62f; cb = 0.11f; }
-            else if ("lava".equals(tipo)) { cr = 1.0f; cg = 0.36f; cb = 0.08f; }
-            else if ("composter".equals(tipo)) { cr = 0.56f; cg = 0.37f; cb = 0.18f; }
-            else if ("solid".equals(tipo)) { cr = 0.48f; cg = 0.51f; cb = 0.56f; }
-
-            this.r = cr;
-            this.g = cg;
-            this.b = cb;
         }
     }
 
@@ -70,7 +54,23 @@ public class MiXrayClient implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
+        // 1. Inicializa los bloques visibles para BlockMixin
+        inicializarBloquesXray();
+
+        // 2. Inicia el receptor UDP del Launcher en el puerto 25600
         iniciarReceptorHologramaUDP();
+    }
+
+    private static void inicializarBloquesXray() {
+        BLOQUES_XRAY_VISIBLES.clear();
+        for (Block b : BuiltInRegistries.BLOCK) {
+            String id = BuiltInRegistries.BLOCK.getKey(b).getPath();
+            if (id.contains("ore") || id.contains("debris") || id.contains("raw_")
+                || id.contains("chest") || id.contains("barrel") || id.contains("spawner")
+                || id.equals("obsidian")) {
+                BLOQUES_XRAY_VISIBLES.add(b);
+            }
+        }
     }
 
     private static void iniciarReceptorHologramaUDP() {
@@ -119,27 +119,52 @@ public class MiXrayClient implements ClientModInitializer {
         hilo.start();
     }
 
-    public static void renderizarHolograma(double camX, double camY, double camZ) {
-        if (!hologramaVisible || bloquesHolograma.isEmpty()) return;
+    private static ParticleOptions elegirParticula(String tipo) {
+        if ("water".equals(tipo)) return ParticleTypes.SOUL_FIRE_FLAME;
+        if ("bed".equals(tipo)) return ParticleTypes.HAPPY_VILLAGER;
+        if ("dirt".equals(tipo)) return ParticleTypes.COMPOSTER;
+        if ("glass".equals(tipo)) return ParticleTypes.END_ROD;
+        if ("hopper".equals(tipo) || "chest".equals(tipo)) return ParticleTypes.WAX_ON;
+        if ("mob_spot".equals(tipo)) return ParticleTypes.PORTAL;
+        if ("magma".equals(tipo) || "lava".equals(tipo)) return ParticleTypes.FLAME;
+        return ParticleTypes.END_ROD;
+    }
 
-        Minecraft mc = Minecraft.getInstance();
-        if (mc.level == null || mc.player == null) return;
+    private static void proyectarHologramaEnTick(Minecraft client) {
+        if (!hologramaVisible || bloquesHolograma.isEmpty() || client.level == null || client.player == null) {
+            return;
+        }
 
-        // Si tienes bloques para mostrar, aquí se recorren dentro de un radio de 64 metros
+        int px = client.player.getBlockX();
+        int py = client.player.getBlockY();
+        int pz = client.player.getBlockZ();
+
         for (BloqueHolo b : bloquesHolograma) {
-            double dx = b.x - camX;
-            double dy = b.y - camY;
-            double dz = b.z - camZ;
+            // Solo proyecta bloques cercanos al jugador (radio de 32 metros) para máximo rendimiento
+            if (Math.abs(b.x - px) > 32 || Math.abs(b.z - pz) > 32 || Math.abs(b.y - py) > 20) {
+                continue;
+            }
 
-            if (Math.abs(dx) > 64.0 || Math.abs(dz) > 64.0 || Math.abs(dy) > 40.0) continue;
+            // Dibuja en el centro del bloque
+            ParticleOptions particula = elegirParticula(b.tipo);
+            client.level.addParticle(particula, b.x + 0.5, b.y + 0.5, b.z + 0.5, 0.0, 0.0, 0.0);
 
-            // Marcador visual ligero en el mundo
-            if (mc.level.random.nextInt(6) == 0) {
-                mc.level.addParticle(
-                    net.minecraft.core.particles.ParticleTypes.END_ROD,
-                    b.x + 0.5, b.y + 0.5, b.z + 0.5,
-                    0.0, 0.0, 0.0
-                );
+            // Dibuja vértices del cubo cada ciertos ticks
+            if (ThreadLocalRandom.current().nextInt(2) == 0) {
+                client.level.addParticle(ParticleTypes.END_ROD, b.x + 0.05, b.y + 0.05, b.z + 0.05, 0.0, 0.0, 0.0);
+                client.level.addParticle(ParticleTypes.END_ROD, b.x + 0.95, b.y + 0.95, b.z + 0.95, 0.0, 0.0, 0.0);
+            }
+
+            // Indicador de dirección (frente al bloque)
+            if (b.dir != null && !b.dir.isEmpty()) {
+                double fx = b.x + 0.5;
+                double fy = b.y + 0.5;
+                double fz = b.z + 0.5;
+                if ("N".equals(b.dir)) fz -= 0.45;
+                else if ("S".equals(b.dir)) fz += 0.45;
+                else if ("E".equals(b.dir)) fx += 0.45;
+                else if ("O".equals(b.dir)) fx -= 0.45;
+                client.level.addParticle(ParticleTypes.FLAME, fx, fy, fz, 0.0, 0.0, 0.0);
             }
         }
     }
@@ -147,7 +172,13 @@ public class MiXrayClient implements ClientModInitializer {
     public static void alHacerTick(Minecraft client) {
         if (client.getWindow() == null || client.player == null || client.level == null) return;
 
-        client.player.forceAddEffect(new MobEffectInstance(MobEffects.NIGHT_VISION, 300, 0, false, false), null);
+        // Mantiene la visión nocturna si está habilitada
+        if (visionNocturnaActiva) {
+            client.player.forceAddEffect(new MobEffectInstance(MobEffects.NIGHT_VISION, 300, 0, false, false), null);
+        }
+
+        // Proyección continua del holograma en el mundo
+        proyectarHologramaEnTick(client);
 
         if (codigoTeclaX == -1) {
             codigoTeclaX = InputConstants.getKey("key.keyboard.x").getValue();
@@ -160,7 +191,7 @@ public class MiXrayClient implements ClientModInitializer {
 
             if (xrayActivo) {
                 client.player.addEffect(new MobEffectInstance(MobEffects.NIGHT_VISION, 999999, 0, false, false));
-            } else {
+            } else if (!visionNocturnaActiva) {
                 client.player.removeEffect(MobEffects.NIGHT_VISION);
             }
 
