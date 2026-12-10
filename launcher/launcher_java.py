@@ -1615,7 +1615,7 @@ def crear_interfaz(self):
         if lineas_clave:
             resumen += "\n\nDetalle técnico:\n" + "\n".join(lineas_clave)
         return resumen
-
+      
 # --- SKIN PRO ---
     def refrescar_galeria_skins(self):
         if not hasattr(self, "combo_galeria_skins"):
