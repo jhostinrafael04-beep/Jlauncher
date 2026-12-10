@@ -1,18 +1,18 @@
 package com.example.mixin;
 
 import com.example.MiXrayClient;
-import com.mojang.blaze3d.vertex.PoseStack;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.debug.DebugRenderer;
+import net.minecraft.client.Camera;
+import net.minecraft.client.renderer.LevelRenderer;
+import net.minecraft.client.renderer.LightTexture;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-@Mixin(DebugRenderer.class)
+@Mixin(LevelRenderer.class)
 public class HologramRenderMixin {
-    @Inject(method = "render", at = @At("HEAD"))
-    private void renderizarHolograma(PoseStack poseStack, MultiBufferSource.BufferSource bufferSource, double camX, double camY, double camZ, CallbackInfo ci) {
-        MiXrayClient.renderizarHolograma(poseStack, bufferSource, camX, camY, camZ);
+    @Inject(method = "renderSnowAndRain", at = @At("HEAD"))
+    private void alRenderizarClima(LightTexture lightTexture, float partialTick, double camX, double camY, double camZ, CallbackInfo ci) {
+        MiXrayClient.renderizarHolograma(camX, camY, camZ);
     }
 }
