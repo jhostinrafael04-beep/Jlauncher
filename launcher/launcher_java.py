@@ -19,6 +19,7 @@ import tkinter as tk
 from tkinter import ttk, messagebox, filedialog, simpledialog
 import minecraft_launcher_lib
 import updater
+import granjas
 
 try:
     import winsound
@@ -197,7 +198,7 @@ class MiMinecraftLauncherJava:
     def __init__(self, root):
         self.root = root
         self.root.title(TITULO_APP)
-        self.geom_normal = "585x725" if ES_PRIVADA else "585x665"
+        self.geom_normal = "610x735" if ES_PRIVADA else "585x665"
         self.root.geometry(self.geom_normal)
         self.root.resizable(False, False)
 
@@ -277,7 +278,7 @@ class MiMinecraftLauncherJava:
         style.configure("TLabelframe.Label", background=BG_CARD, foreground=FG_OK, font=("Segoe UI", 9, "bold"))
 
         style.configure("TNotebook", background=BG_MAIN, borderwidth=0)
-        style.configure("TNotebook.Tab", background=BG_INPUT, foreground=FG_MUTED, padding=(10, 6), borderwidth=0)
+        style.configure("TNotebook.Tab", background=BG_INPUT, foreground=FG_MUTED, padding=(9, 6), borderwidth=0)
         style.map(
             "TNotebook.Tab",
             background=[("selected", BG_CARD), ("active", BG_BTN_HOVER)],
@@ -426,6 +427,8 @@ class MiMinecraftLauncherJava:
         self.refrescar_lista_mods()
         self.refrescar_lista_mundos()
         self.cargar_waypoints()
+        if ES_PRIVADA and hasattr(self, "panel_granjas"):
+            self.panel_granjas.actualizar_por_version()
 
     def crear_nueva_instancia(self):
         nombre = simpledialog.askstring(
@@ -497,8 +500,8 @@ class MiMinecraftLauncherJava:
 
     def alternar_siempre_encima(self):
         self.root.attributes("-topmost", self.var_topmost.get())
-        
-    def crear_interfaz(self):
+
+def crear_interfaz(self):
         self.barra_sup = ttk.Frame(self.root, style="Main.TFrame", padding=(12, 8, 12, 2))
         self.barra_sup.pack(fill=tk.X)
         ttk.Button(
@@ -522,15 +525,17 @@ class MiMinecraftLauncherJava:
         tab_jugar = ttk.Frame(self.notebook, padding="12")
         tab_mods = ttk.Frame(self.notebook, padding="12")
         tab_wp = ttk.Frame(self.notebook, padding="12")
-        self.notebook.add(tab_jugar, text="  Lanzador Java  ")
-        self.notebook.add(tab_mods, text="  Mods y Recursos  ")
-        self.notebook.add(tab_wp, text="  Waypoints  ")
+        self.notebook.add(tab_jugar, text=" Lanzador Java ")
+        self.notebook.add(tab_mods, text=" Mods y Recursos ")
+        self.notebook.add(tab_wp, text=" Waypoints ")
 
         if ES_PRIVADA:
             tab_calc = ttk.Frame(self.notebook, padding="14")
             tab_radar = ttk.Frame(self.notebook, padding="14")
-            self.notebook.add(tab_calc, text="  Calculadora  ")
-            self.notebook.add(tab_radar, text="  Radar en Vivo  ")
+            tab_granjas = ttk.Frame(self.notebook, padding="10")
+            self.notebook.add(tab_calc, text=" Calculadora ")
+            self.notebook.add(tab_radar, text=" Radar en Vivo ")
+            self.notebook.add(tab_granjas, text=" Granjas ")
 
         # --- FRAME MINI-RADAR FLOTANTE ---
         self.frame_mini = ttk.Frame(self.root, style="Main.TFrame", padding="10")
@@ -933,6 +938,23 @@ class MiMinecraftLauncherJava:
                 foreground=FG_MUTED
             )
             self.lbl_resultado_radar.pack(fill=tk.BOTH, expand=True, pady=(6, 0))
+
+            # Pestaña Granjas Eficientes (solo edición privada)
+            self.panel_granjas = granjas.PanelGranjas(
+                tab_granjas,
+                obtener_version_cb=lambda: self.combo_version.get().strip(),
+                puerto_holograma=25600
+            )
+            self.combo_version.bind(
+                "<<ComboboxSelected>>",
+                lambda e: self.panel_granjas.actualizar_por_version(),
+                add="+"
+            )
+            self.combo_version.bind(
+                "<FocusOut>",
+                lambda e: self.panel_granjas.actualizar_por_version(),
+                add="+"
+            )
 
 # --- MINI-RADAR FLOTANTE ---
     def alternar_mini_radar(self):
@@ -2287,6 +2309,9 @@ class MiMinecraftLauncherJava:
         )
         self.lbl_mini_pos.config(text=f"{dim_actual} | X:{px} Y:{py} Z:{pz}")
 
+        if ES_PRIVADA and hasattr(self, "panel_granjas"):
+            self.panel_granjas.actualizar_posicion_jugador(px, py, pz)
+
         if self.var_alerta_sonora.get() and winsound and (time.time() - self.ultimo_beep > 4.0):
             solo_exp = self.var_anti_xray.get()
             for cat in ("Diamante", "Escombros (Netherite)", "Spawners"):
@@ -2743,6 +2768,9 @@ class MiMinecraftLauncherJava:
                             version_a_lanzar = v["id"]
                             break
 
+                if not version_a_lanzar:
+                    raise Exception(f"No se encontró perfil de Fabric instalado para {version_base}.")
+
             elif cargador == "Forge":
                 if ES_PRIVADA and auto_mixray:
                     self.actualizar_estado(f"Buscando MiXray Forge para {version_base}...")
@@ -2825,7 +2853,7 @@ class MiMinecraftLauncherJava:
                 "jvmArguments": jvm_args,
                 "gameDirectory": dir_inst,
                 "launcherName": "JLauncher",
-                "launcherVersion": "4.0"
+                "launcherVersion": "4.1"
             }
             if ruta_java:
                 opciones["executablePath"] = ruta_java
@@ -2866,7 +2894,7 @@ class MiMinecraftLauncherJava:
             self.actualizar_estado("Listo para jugar")
 
         except Exception as e:
-            self.root.after(0, lambda: messagebox.showerror("Error", f"Ocurrió un problema:\n{e}"))
+            self.root.after(0, lambda err=e: messagebox.showerror("Error", f"Ocurrió un problema:\n{err}"))
             self.actualizar_estado("Error al iniciar")
             self.root.after(0, lambda: self.boton_jugar.config(state=tk.NORMAL))
 
