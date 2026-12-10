@@ -955,7 +955,8 @@ def crear_interfaz(self):
                 lambda e: self.panel_granjas.actualizar_por_version(),
                 add="+"
             )         
-# --- MINI-RADAR FLOTANTE ---
+            
+    # --- MINI-RADAR FLOTANTE ---
     def alternar_mini_radar(self):
         if not ES_PRIVADA:
             return
