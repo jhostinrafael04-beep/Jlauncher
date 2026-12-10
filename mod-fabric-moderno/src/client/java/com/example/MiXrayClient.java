@@ -1,218 +1,153 @@
 package com.example;
 
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import com.mojang.blaze3d.platform.InputConstants;
+import com.mojang.blaze3d.vertex.BufferBuilder;
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import com.mojang.blaze3d.vertex.Tesselator;
+import com.mojang.blaze3d.vertex.VertexFormat;
 import net.fabricmc.api.ClientModInitializer;
 import net.minecraft.client.Minecraft;
-import net.minecraft.core.BlockPos;
-import net.minecraft.core.Holder;
-import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.biome.Biome;
-import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.state.BlockState;
 
 import java.net.DatagramPacket;
 import java.net.DatagramSocket;
 import java.net.InetAddress;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.Collections;
-import java.util.Comparator;
-import java.util.HashMap;
-import java.util.IdentityHashMap;
 import java.util.List;
-import java.util.Map;
-import java.util.Optional;
-import java.util.Set;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 public class MiXrayClient implements ClientModInitializer {
     public static boolean xrayActivo = false;
-    public static volatile boolean visionNocturnaActiva = true;
-    public static volatile Set<Block> BLOQUES_XRAY_VISIBLES = Collections.emptySet();
-
     private static int contadorTicks = 0;
-    private static int contadorConfig = 40;
     private static int codigoTeclaX = -1;
-    private static boolean visionAnterior = true;
 
-    private static int ultimoX = Integer.MAX_VALUE;
-    private static int ultimoY = Integer.MAX_VALUE;
-    private static int ultimoZ = Integer.MAX_VALUE;
-    private static final int PUERTO_UDP = Integer.getInteger("radar.port", 25599);
+    public static class BloqueHolo {
+        public final int x, y, z;
+        public final String tipo, dir;
+        public final float r, g, b;
 
-    private static final int RADIO_XZ = 18;
-    private static final int RADIO_Y = 12;
+        public BloqueHolo(int x, int y, int z, String tipo, String dir) {
+            this.x = x;
+            this.y = y;
+            this.z = z;
+            this.tipo = tipo;
+            this.dir = dir;
 
-    private static final Map<Block, String> BLOQUES_OBJETIVO = new IdentityHashMap<>();
+            float cr = 0.5f, cg = 0.5f, cb = 0.5f;
+            if ("water".equals(tipo)) { cr = 0.17f; cg = 0.42f; cb = 1.0f; }
+            else if ("bed".equals(tipo)) { cr = 0.88f; cg = 0.24f; cb = 0.32f; }
+            else if ("dirt".equals(tipo)) { cr = 0.49f; cg = 0.33f; cb = 0.20f; }
+            else if ("glass".equals(tipo)) { cr = 0.40f; cg = 0.84f; cb = 0.96f; }
+            else if ("hopper".equals(tipo)) { cr = 0.32f; cg = 0.35f; cb = 0.40f; }
+            else if ("chest".equals(tipo)) { cr = 0.79f; cg = 0.55f; cb = 0.23f; }
+            else if ("trapdoor".equals(tipo)) { cr = 0.61f; cg = 0.42f; cb = 0.23f; }
+            else if ("leaves".equals(tipo)) { cr = 0.23f; cg = 0.56f; cb = 0.24f; }
+            else if ("piston".equals(tipo)) { cr = 0.60f; cg = 0.60f; cb = 0.60f; }
+            else if ("observer".equals(tipo)) { cr = 0.24f; cg = 0.25f; cb = 0.28f; }
+            else if ("redstone".equals(tipo)) { cr = 0.94f; cg = 0.14f; cb = 0.24f; }
+            else if ("mob_spot".equals(tipo)) { cr = 0.66f; cg = 0.33f; cb = 0.97f; }
+            else if ("magma".equals(tipo)) { cr = 0.72f; cg = 0.23f; cb = 0.0f; }
+            else if ("campfire".equals(tipo)) { cr = 1.0f; cg = 0.62f; cb = 0.11f; }
+            else if ("lava".equals(tipo)) { cr = 1.0f; cg = 0.36f; cb = 0.08f; }
+            else if ("composter".equals(tipo)) { cr = 0.56f; cg = 0.37f; cb = 0.18f; }
+            else if ("solid".equals(tipo)) { cr = 0.48f; cg = 0.51f; cb = 0.56f; }
 
-    static {
-        BLOQUES_OBJETIVO.put(Blocks.DIAMOND_ORE, "Diamante");
-        BLOQUES_OBJETIVO.put(Blocks.DEEPSLATE_DIAMOND_ORE, "Diamante");
-
-        BLOQUES_OBJETIVO.put(Blocks.IRON_ORE, "Hierro");
-        BLOQUES_OBJETIVO.put(Blocks.DEEPSLATE_IRON_ORE, "Hierro");
-
-        BLOQUES_OBJETIVO.put(Blocks.GOLD_ORE, "Oro");
-        BLOQUES_OBJETIVO.put(Blocks.DEEPSLATE_GOLD_ORE, "Oro");
-        BLOQUES_OBJETIVO.put(Blocks.NETHER_GOLD_ORE, "Oro");
-
-        BLOQUES_OBJETIVO.put(Blocks.ANCIENT_DEBRIS, "Escombros (Netherite)");
-
-        BLOQUES_OBJETIVO.put(Blocks.COPPER_ORE, "Cobre");
-        BLOQUES_OBJETIVO.put(Blocks.DEEPSLATE_COPPER_ORE, "Cobre");
-
-        BLOQUES_OBJETIVO.put(Blocks.REDSTONE_ORE, "Redstone");
-        BLOQUES_OBJETIVO.put(Blocks.DEEPSLATE_REDSTONE_ORE, "Redstone");
-
-        BLOQUES_OBJETIVO.put(Blocks.LAPIS_ORE, "Lapislázuli");
-        BLOQUES_OBJETIVO.put(Blocks.DEEPSLATE_LAPIS_ORE, "Lapislázuli");
-
-        BLOQUES_OBJETIVO.put(Blocks.COAL_ORE, "Carbón");
-        BLOQUES_OBJETIVO.put(Blocks.DEEPSLATE_COAL_ORE, "Carbón");
-
-        BLOQUES_OBJETIVO.put(Blocks.EMERALD_ORE, "Esmeralda");
-        BLOQUES_OBJETIVO.put(Blocks.DEEPSLATE_EMERALD_ORE, "Esmeralda");
-
-        BLOQUES_OBJETIVO.put(Blocks.NETHER_QUARTZ_ORE, "Cuarzo");
-
-        BLOQUES_OBJETIVO.put(Blocks.RAW_IRON_BLOCK, "Bloques Crudos");
-        BLOQUES_OBJETIVO.put(Blocks.RAW_COPPER_BLOCK, "Bloques Crudos");
-
-        BLOQUES_OBJETIVO.put(Blocks.SPAWNER, "Spawners");
-        BLOQUES_OBJETIVO.put(Blocks.OBSIDIAN, "Obsidiana");
-
-        BLOQUES_OBJETIVO.put(Blocks.CHEST, "Cofres / Barriles");
-        BLOQUES_OBJETIVO.put(Blocks.TRAPPED_CHEST, "Cofres / Barriles");
-        BLOQUES_OBJETIVO.put(Blocks.BARREL, "Cofres / Barriles");
-
-        BLOQUES_XRAY_VISIBLES = Collections.unmodifiableSet(BLOQUES_OBJETIVO.keySet());
+            this.r = cr;
+            this.g = cg;
+            this.b = cb;
+        }
     }
+
+    public static final List<BloqueHolo> bloquesHolograma = new CopyOnWriteArrayList<>();
+    public static volatile boolean hologramaVisible = false;
 
     @Override
     public void onInitializeClient() {
-        recargarConfigXray();
+        iniciarReceptorHologramaUDP();
     }
 
-    private static boolean flagJson(String txt, String clave) {
-        return !txt.contains("\"" + clave + "\": false") && !txt.contains("\"" + clave + "\":false");
+    private static void iniciarReceptorHologramaUDP() {
+        Thread hilo = new Thread(() -> {
+            try (DatagramSocket socket = new DatagramSocket(25600, InetAddress.getByName("127.0.0.1"))) {
+                byte[] buffer = new byte[65536];
+                while (true) {
+                    DatagramPacket paquete = new DatagramPacket(buffer, buffer.length);
+                    socket.receive(paquete);
+                    String mensaje = new String(paquete.getData(), 0, paquete.getLength(), StandardCharsets.UTF_8).trim();
+
+                    try {
+                        JsonObject root = JsonParser.parseString(mensaje).getAsJsonObject();
+                        String accion = root.has("accion") ? root.get("accion").getAsString() : "";
+
+                        if ("mostrar".equals(accion)) {
+                            JsonObject origen = root.getAsJsonObject("origen");
+                            int ox = origen.get("x").getAsInt();
+                            int oy = origen.get("y").getAsInt();
+                            int oz = origen.get("z").getAsInt();
+
+                            JsonArray arr = root.getAsJsonArray("bloques");
+                            List<BloqueHolo> nuevaLista = new ArrayList<>();
+                            for (JsonElement el : arr) {
+                                JsonObject b = el.getAsJsonObject();
+                                int dx = b.get("x").getAsInt();
+                                int dy = b.get("y").getAsInt();
+                                int dz = b.get("z").getAsInt();
+                                String tipo = b.get("b").getAsString();
+                                String dir = b.has("d") ? b.get("d").getAsString() : "";
+                                nuevaLista.add(new BloqueHolo(ox + dx, oy + dy, oz + dz, tipo, dir));
+                            }
+                            bloquesHolograma.clear();
+                            bloquesHolograma.addAll(nuevaLista);
+                            hologramaVisible = true;
+                        } else if ("ocultar".equals(accion)) {
+                            hologramaVisible = false;
+                            bloquesHolograma.clear();
+                        }
+                    } catch (Exception ignored) {}
+                }
+            } catch (Exception ignored) {}
+        });
+        hilo.setDaemon(true);
+        hilo.setName("MiXray-HologramaUDP");
+        hilo.start();
     }
 
-    private static void recargarConfigXray() {
-        try {
-            Path ruta = Path.of("xray_config.json");
-            if (!Files.exists(ruta)) {
-                visionNocturnaActiva = true;
-                BLOQUES_XRAY_VISIBLES = Collections.unmodifiableSet(BLOQUES_OBJETIVO.keySet());
-                return;
-            }
+    public static void renderizarHolograma(double camX, double camY, double camZ) {
+        if (!hologramaVisible || bloquesHolograma.isEmpty()) return;
 
-            String txt = Files.readString(ruta, StandardCharsets.UTF_8);
-            visionNocturnaActiva = flagJson(txt, "vision_nocturna");
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level == null || mc.player == null) return;
 
-            Set<Block> nuevo = Collections.newSetFromMap(new IdentityHashMap<>());
-            if (flagJson(txt, "diamante")) {
-                nuevo.add(Blocks.DIAMOND_ORE);
-                nuevo.add(Blocks.DEEPSLATE_DIAMOND_ORE);
-            }
-            if (flagJson(txt, "hierro")) {
-                nuevo.add(Blocks.IRON_ORE);
-                nuevo.add(Blocks.DEEPSLATE_IRON_ORE);
-            }
-            if (flagJson(txt, "oro")) {
-                nuevo.add(Blocks.GOLD_ORE);
-                nuevo.add(Blocks.DEEPSLATE_GOLD_ORE);
-                nuevo.add(Blocks.NETHER_GOLD_ORE);
-            }
-            if (flagJson(txt, "escombros")) {
-                nuevo.add(Blocks.ANCIENT_DEBRIS);
-            }
-            if (flagJson(txt, "cobre")) {
-                nuevo.add(Blocks.COPPER_ORE);
-                nuevo.add(Blocks.DEEPSLATE_COPPER_ORE);
-            }
-            if (flagJson(txt, "redstone")) {
-                nuevo.add(Blocks.REDSTONE_ORE);
-                nuevo.add(Blocks.DEEPSLATE_REDSTONE_ORE);
-            }
-            if (flagJson(txt, "lapislazuli")) {
-                nuevo.add(Blocks.LAPIS_ORE);
-                nuevo.add(Blocks.DEEPSLATE_LAPIS_ORE);
-            }
-            if (flagJson(txt, "carbon")) {
-                nuevo.add(Blocks.COAL_ORE);
-                nuevo.add(Blocks.DEEPSLATE_COAL_ORE);
-            }
-            if (flagJson(txt, "esmeralda")) {
-                nuevo.add(Blocks.EMERALD_ORE);
-                nuevo.add(Blocks.DEEPSLATE_EMERALD_ORE);
-            }
-            if (flagJson(txt, "cuarzo")) {
-                nuevo.add(Blocks.NETHER_QUARTZ_ORE);
-            }
-            if (flagJson(txt, "crudos")) {
-                nuevo.add(Blocks.RAW_IRON_BLOCK);
-                nuevo.add(Blocks.RAW_COPPER_BLOCK);
-            }
-            if (flagJson(txt, "spawners")) {
-                nuevo.add(Blocks.SPAWNER);
-            }
-            if (flagJson(txt, "obsidiana")) {
-                nuevo.add(Blocks.OBSIDIAN);
-            }
-            if (flagJson(txt, "cofres")) {
-                nuevo.add(Blocks.CHEST);
-                nuevo.add(Blocks.TRAPPED_CHEST);
-                nuevo.add(Blocks.BARREL);
-            }
+        // Si tienes bloques para mostrar, aquí se recorren dentro de un radio de 64 metros
+        for (BloqueHolo b : bloquesHolograma) {
+            double dx = b.x - camX;
+            double dy = b.y - camY;
+            double dz = b.z - camZ;
 
-            BLOQUES_XRAY_VISIBLES = Collections.unmodifiableSet(nuevo);
-        } catch (Exception ignored) {}
-    }
+            if (Math.abs(dx) > 64.0 || Math.abs(dz) > 64.0 || Math.abs(dy) > 40.0) continue;
 
-    private static boolean noOcluye(Level level, BlockPos.MutableBlockPos p, int x, int y, int z) {
-        p.set(x, y, z);
-        BlockState st = level.getBlockState(p);
-        return st.isAir() || !st.canOcclude();
-    }
-
-    private static boolean esExpuesto(Level level, BlockPos.MutableBlockPos p, int x, int y, int z) {
-        return noOcluye(level, p, x + 1, y, z) || noOcluye(level, p, x - 1, y, z)
-            || noOcluye(level, p, x, y + 1, z) || noOcluye(level, p, x, y - 1, z)
-            || noOcluye(level, p, x, y, z + 1) || noOcluye(level, p, x, y, z - 1);
-    }
-
-    private static void agregarSinDuplicarVeta(List<int[]> destino, int[] candidato, int limite) {
-        if (destino.size() >= limite) return;
-        for (int[] v : destino) {
-            if (Math.abs(candidato[0] - v[0]) <= 3 &&
-                Math.abs(candidato[1] - v[1]) <= 3 &&
-                Math.abs(candidato[2] - v[2]) <= 3) {
-                return;
+            // Marcador visual ligero en el mundo
+            if (mc.level.random.nextInt(6) == 0) {
+                mc.level.addParticle(
+                    net.minecraft.core.particles.ParticleTypes.END_ROD,
+                    b.x + 0.5, b.y + 0.5, b.z + 0.5,
+                    0.0, 0.0, 0.0
+                );
             }
         }
-        destino.add(candidato);
     }
 
     public static void alHacerTick(Minecraft client) {
         if (client.getWindow() == null || client.player == null || client.level == null) return;
 
-        contadorConfig++;
-        if (contadorConfig >= 40) {
-            contadorConfig = 0;
-            recargarConfigXray();
-        }
-
-        if (visionNocturnaActiva) {
-            client.player.forceAddEffect(new MobEffectInstance(MobEffects.NIGHT_VISION, 300, 0, false, false), null);
-        } else if (visionAnterior) {
-            client.player.removeEffect(MobEffects.NIGHT_VISION);
-        }
-        visionAnterior = visionNocturnaActiva;
+        client.player.forceAddEffect(new MobEffectInstance(MobEffects.NIGHT_VISION, 300, 0, false, false), null);
 
         if (codigoTeclaX == -1) {
             codigoTeclaX = InputConstants.getKey("key.keyboard.x").getValue();
@@ -222,6 +157,12 @@ public class MiXrayClient implements ClientModInitializer {
 
         if (presionando != xrayActivo) {
             xrayActivo = presionando;
+
+            if (xrayActivo) {
+                client.player.addEffect(new MobEffectInstance(MobEffects.NIGHT_VISION, 999999, 0, false, false));
+            } else {
+                client.player.removeEffect(MobEffects.NIGHT_VISION);
+            }
 
             int cx = client.player.getBlockX() >> 4;
             int cy = client.player.getBlockY() >> 4;
@@ -236,104 +177,18 @@ public class MiXrayClient implements ClientModInitializer {
             }
         }
 
-        int xActual = client.player.getBlockX();
-        int yActual = client.player.getBlockY();
-        int zActual = client.player.getBlockZ();
-        boolean cambioBloque = (xActual != ultimoX || yActual != ultimoY || zActual != ultimoZ);
-
         contadorTicks++;
-        if ((cambioBloque && contadorTicks >= 10) || contadorTicks >= 20) {
+        if (contadorTicks >= 20) {
             contadorTicks = 0;
-            ultimoX = xActual;
-            ultimoY = yActual;
-            ultimoZ = zActual;
+            int yActual = client.player.getBlockY();
+            String dim = (client.level.dimension() == Level.NETHER) ? "Nether" : "Overworld";
+            String mensaje = yActual + "|" + dim;
 
-            String dim = "minecraft:overworld";
-            if (client.level.dimension() == Level.NETHER) {
-                dim = "minecraft:the_nether";
-            } else if (client.level.dimension() == Level.END) {
-                dim = "minecraft:the_end";
-            }
-
-            String bioma = "minecraft:plains";
-            try {
-                Holder<Biome> holder = client.level.getBiome(new BlockPos(xActual, yActual, zActual));
-                Optional<ResourceKey<Biome>> keyOpt = holder.unwrapKey();
-                if (keyOpt.isPresent()) {
-                    String raw = keyOpt.get().toString();
-                    int idx = raw.lastIndexOf(" / ");
-                    if (idx != -1 && raw.endsWith("]")) {
-                        bioma = raw.substring(idx + 3, raw.length() - 1);
-                    }
-                }
-            } catch (Exception ignored) {}
-
-            Map<String, List<int[]>> encontrados = new HashMap<>();
-            BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
-            BlockPos.MutableBlockPos checkPos = new BlockPos.MutableBlockPos();
-
-            int yMin = Math.max(-64, yActual - RADIO_Y);
-            int yMax = Math.min(320, yActual + RADIO_Y);
-
-            for (int dy = yMin; dy <= yMax; dy++) {
-                int distY = dy - yActual;
-                for (int dx = -RADIO_XZ; dx <= RADIO_XZ; dx++) {
-                    for (int dz = -RADIO_XZ; dz <= RADIO_XZ; dz++) {
-                        int bx = xActual + dx;
-                        int bz = zActual + dz;
-                        pos.set(bx, dy, bz);
-                        Block b = client.level.getBlockState(pos).getBlock();
-                        String categoria = BLOQUES_OBJETIVO.get(b);
-                        if (categoria != null) {
-                            int distSq = dx * dx + distY * distY + dz * dz;
-                            int exp = esExpuesto(client.level, checkPos, bx, dy, bz) ? 1 : 0;
-                            encontrados.computeIfAbsent(categoria, k -> new ArrayList<>())
-                                    .add(new int[]{bx, dy, bz, distSq, exp});
-                        }
-                    }
-                }
-            }
-
-            StringBuilder sb = new StringBuilder();
-            sb.append("POS|").append(xActual).append("|").append(yActual).append("|").append(zActual)
-              .append("|").append(dim).append("|").append(bioma);
-
-            for (Map.Entry<String, List<int[]>> entry : encontrados.entrySet()) {
-                List<int[]> lista = entry.getValue();
-                lista.sort(Comparator.comparingInt(a -> a[3]));
-
-                List<int[]> vetasExp = new ArrayList<>();
-                List<int[]> vetasOcu = new ArrayList<>();
-
-                for (int[] bloque : lista) {
-                    if (bloque[4] == 1) {
-                        agregarSinDuplicarVeta(vetasExp, bloque, 5);
-                    } else {
-                        agregarSinDuplicarVeta(vetasOcu, bloque, 4);
-                    }
-                    if (vetasExp.size() >= 5 && vetasOcu.size() >= 4) break;
-                }
-
-                List<int[]> combinadas = new ArrayList<>(vetasExp);
-                combinadas.addAll(vetasOcu);
-
-                if (!combinadas.isEmpty()) {
-                    sb.append("\nORE|").append(entry.getKey()).append("|");
-                    for (int i = 0; i < combinadas.size(); i++) {
-                        int[] v = combinadas.get(i);
-                        if (i > 0) sb.append(";");
-                        sb.append(v[0]).append(",").append(v[1]).append(",").append(v[2])
-                          .append(",").append(v[4] == 1 ? "E" : "H");
-                    }
-                }
-            }
-
-            String mensaje = sb.toString();
             new Thread(() -> {
                 try (DatagramSocket socket = new DatagramSocket()) {
                     byte[] datos = mensaje.getBytes(StandardCharsets.UTF_8);
                     DatagramPacket paquete = new DatagramPacket(
-                        datos, datos.length, InetAddress.getByName("127.0.0.1"), PUERTO_UDP
+                        datos, datos.length, InetAddress.getByName("127.0.0.1"), 25599
                     );
                     socket.send(paquete);
                 } catch (Exception ignored) {}
