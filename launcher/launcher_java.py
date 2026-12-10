@@ -197,7 +197,7 @@ class MiMinecraftLauncherJava:
     def __init__(self, root):
         self.root = root
         self.root.title(TITULO_APP)
-        self.geom_normal = "585x705" if ES_PRIVADA else "585x665"
+        self.geom_normal = "585x725" if ES_PRIVADA else "585x665"
         self.root.geometry(self.geom_normal)
         self.root.resizable(False, False)
 
@@ -210,11 +210,13 @@ class MiMinecraftLauncherJava:
         self.dir_instancias = os.path.join(self.directorio_juego, "instancias")
         self.dir_backups = os.path.join(self.directorio_juego, "backups")
         self.dir_galeria_skins = os.path.join(self.directorio_juego, "skins_galeria")
+        self.dir_mappings = os.path.join(self.directorio_juego, "mappings")
         self.archivo_config = os.path.join(self.directorio_juego, "launcher_config.json")
         os.makedirs(self.directorio_juego, exist_ok=True)
         os.makedirs(self.dir_instancias, exist_ok=True)
         os.makedirs(self.dir_backups, exist_ok=True)
         os.makedirs(self.dir_galeria_skins, exist_ok=True)
+        os.makedirs(self.dir_mappings, exist_ok=True)
         os.makedirs(os.path.join(self.directorio_juego, "mods"), exist_ok=True)
 
         self._configurar_tema_oscuro(base_dir)
@@ -310,7 +312,6 @@ class MiMinecraftLauncherJava:
         style.configure("Horizontal.TProgressbar", troughcolor=BG_INPUT, background=ACCENT, bordercolor=BORDER, thickness=12)
         style.configure("TSeparator", background=BORDER)
 
-    # --- GESTIÓN DE INSTANCIAS / PERFILES ---
     def listar_instancias(self):
         nombres = ["Por defecto"]
         if os.path.isdir(self.dir_instancias):
@@ -342,6 +343,7 @@ class MiMinecraftLauncherJava:
             "ram": "4G",
             "cargador": "Fabric",
             "auto_mixray": True,
+            "radar_vanilla": True,
             "puerto": "25599",
             "mineral_radar": "Diamante",
             "solo_capa": False,
@@ -363,6 +365,7 @@ class MiMinecraftLauncherJava:
         }
         if ES_PRIVADA:
             perfil_inst["auto_mixray"] = self.var_auto_mixray.get()
+            perfil_inst["radar_vanilla"] = self.var_radar_vanilla.get()
 
         if inst != "Por defecto":
             dir_inst = self.obtener_dir_instancia(inst)
@@ -412,6 +415,7 @@ class MiMinecraftLauncherJava:
 
         if ES_PRIVADA:
             self.var_auto_mixray.set(datos.get("auto_mixray", True))
+            self.var_radar_vanilla.set(datos.get("radar_vanilla", True))
 
         ruta_skin = self._ruta_skin_instancia(nombre_inst)
         self.skin_activa = bool(datos.get("skin_activa", False)) and os.path.exists(ruta_skin)
@@ -447,6 +451,7 @@ class MiMinecraftLauncherJava:
                 "ram": self.combo_ram.get().strip() or "4G",
                 "cargador": self.combo_cargador.get(),
                 "auto_mixray": self.var_auto_mixray.get() if ES_PRIVADA else False,
+                "radar_vanilla": self.var_radar_vanilla.get() if ES_PRIVADA else False,
                 "skin_activa": False,
                 "skin_nombre": ""
             }
@@ -475,6 +480,7 @@ class MiMinecraftLauncherJava:
                     }
                     if ES_PRIVADA:
                         p_ant["auto_mixray"] = self.var_auto_mixray.get()
+                        p_ant["radar_vanilla"] = self.var_radar_vanilla.get()
                     with open(os.path.join(dir_ant, "perfil.json"), "w", encoding="utf-8") as f:
                         json.dump(p_ant, f, indent=4)
             self.cargar_datos_instancia(nuevo)
@@ -491,7 +497,7 @@ class MiMinecraftLauncherJava:
 
     def alternar_siempre_encima(self):
         self.root.attributes("-topmost", self.var_topmost.get())
-
+        
     def crear_interfaz(self):
         self.barra_sup = ttk.Frame(self.root, style="Main.TFrame", padding=(12, 8, 12, 2))
         self.barra_sup.pack(fill=tk.X)
@@ -588,15 +594,22 @@ class MiMinecraftLauncherJava:
         self.combo_cargador.pack(fill=tk.X, pady=(2, 0))
 
         self.var_auto_mixray = tk.BooleanVar(value=True)
+        self.var_radar_vanilla = tk.BooleanVar(value=True)
         if ES_PRIVADA:
             fila_xray_opt = ttk.Frame(tab_jugar)
-            fila_xray_opt.pack(fill=tk.X, pady=(2, 6))
+            fila_xray_opt.pack(fill=tk.X, pady=(2, 2))
             ttk.Checkbutton(
                 fila_xray_opt,
                 text="Auto-actualizar MiXray (Fabric/Forge)",
                 variable=self.var_auto_mixray
             ).pack(side=tk.LEFT)
             ttk.Button(fila_xray_opt, text="Configurar X-Ray", command=self.abrir_config_xray).pack(side=tk.RIGHT)
+
+            ttk.Checkbutton(
+                tab_jugar,
+                text="Activar Radar en Vanilla (sin Fabric/Forge)",
+                variable=self.var_radar_vanilla
+            ).pack(anchor=tk.W, pady=(0, 6))
 
         # --- BLOQUE DE SKIN PRO ---
         self.skin_activa = False
@@ -921,7 +934,7 @@ class MiMinecraftLauncherJava:
             )
             self.lbl_resultado_radar.pack(fill=tk.BOTH, expand=True, pady=(6, 0))
 
-    # --- MINI-RADAR FLOTANTE ---
+# --- MINI-RADAR FLOTANTE ---
     def alternar_mini_radar(self):
         if not ES_PRIVADA:
             return
@@ -1581,7 +1594,7 @@ class MiMinecraftLauncherJava:
             resumen += "\n\nDetalle técnico:\n" + "\n".join(lineas_clave)
         return resumen
 
-    # --- SKIN PRO (GALERÍA + DESCARGAR POR NICK + GIRAR FRENTE/ESPALDA) ---
+# --- SKIN PRO ---
     def refrescar_galeria_skins(self):
         if not hasattr(self, "combo_galeria_skins"):
             return
@@ -1987,6 +2000,129 @@ class MiMinecraftLauncherJava:
                         return os.path.join(root_dir, exe_java)
         return None
 
+# --- AGENTE Y MAPEADOS VANILLA ---
+    def _peticion_privada_release(self, token):
+        url_api = (
+            "https://" + "api." + "github.com/repos/"
+            + updater.GITHUB_REPO + "/releases/tags/" + updater.RELEASE_TAG
+        )
+        if os.name == "nt":
+            res = subprocess.run(
+                [
+                    "curl.exe", "-sL",
+                    "-H", f"User-Agent: {updater.APP_LLAVE}",
+                    "-H", f"Authorization: Bearer {token}",
+                    "-H", "Accept: application/vnd.github+json",
+                    url_api
+                ],
+                capture_output=True,
+                text=True,
+                timeout=10,
+                creationflags=subprocess.CREATE_NO_WINDOW
+            )
+            if res.returncode == 0 and res.stdout.strip():
+                return json.loads(res.stdout)
+        else:
+            req = urllib.request.Request(
+                url_api,
+                headers={
+                    "User-Agent": updater.APP_LLAVE,
+                    "Authorization": f"Bearer {token}",
+                    "Accept": "application/vnd.github+json"
+                }
+            )
+            with urllib.request.urlopen(req, timeout=10) as resp:
+                return json.loads(resp.read().decode("utf-8"))
+        return None
+
+    def sincronizar_agente_vanilla(self):
+        if not ES_PRIVADA:
+            return None
+        ruta_agente = os.path.join(self.directorio_juego, "vanilla-radar-agent.jar")
+        ruta_meta = os.path.join(self.directorio_juego, ".vanilla_agent_meta.json")
+        token = updater.obtener_token() if hasattr(updater, "obtener_token") else None
+        if not token:
+            return ruta_agente if os.path.exists(ruta_agente) else None
+        try:
+            datos = self._peticion_privada_release(token)
+            if datos and "assets" in datos:
+                elegido = next(
+                    (a for a in datos["assets"] if a.get("name") == "vanilla-radar-agent.jar"),
+                    None
+                )
+                if elegido:
+                    meta_actual = {}
+                    if os.path.exists(ruta_meta):
+                        try:
+                            with open(ruta_meta, "r", encoding="utf-8") as f:
+                                meta_actual = json.load(f)
+                        except Exception:
+                            pass
+
+                    if not (
+                        os.path.exists(ruta_agente)
+                        and meta_actual.get("updated_at") == elegido.get("updated_at")
+                    ):
+                        self.actualizar_estado("Descargando Agente Radar Vanilla...")
+                        tmp = ruta_agente + ".tmp"
+                        if os.name == "nt":
+                            subprocess.run(
+                                [
+                                    "curl.exe", "-sL",
+                                    "-H", f"Authorization: Bearer {token}",
+                                    "-H", "Accept: application/octet-stream",
+                                    "-o", tmp,
+                                    elegido["url"]
+                                ],
+                                capture_output=True,
+                                timeout=30,
+                                creationflags=subprocess.CREATE_NO_WINDOW
+                            )
+                        else:
+                            req = urllib.request.Request(
+                                elegido["url"],
+                                headers={
+                                    "User-Agent": updater.APP_LLAVE,
+                                    "Authorization": f"Bearer {token}",
+                                    "Accept": "application/octet-stream"
+                                }
+                            )
+                            with urllib.request.urlopen(req, timeout=30) as resp, open(tmp, "wb") as f:
+                                f.write(resp.read())
+
+                        if os.path.exists(tmp) and os.path.getsize(tmp) > 5000:
+                            with open(tmp, "rb") as f:
+                                es_zip = (f.read(2) == b"PK")
+                            if es_zip:
+                                os.replace(tmp, ruta_agente)
+                                with open(ruta_meta, "w", encoding="utf-8") as f:
+                                    json.dump({"updated_at": elegido.get("updated_at")}, f)
+                            else:
+                                os.remove(tmp)
+                        elif os.path.exists(tmp):
+                            os.remove(tmp)
+        except Exception:
+            pass
+        return ruta_agente if os.path.exists(ruta_agente) else None
+
+    def obtener_mappings_vanilla(self, version_base):
+        ruta_json = os.path.join(self.directorio_juego, "versions", version_base, f"{version_base}.json")
+        if not os.path.exists(ruta_json):
+            return None
+        try:
+            with open(ruta_json, "r", encoding="utf-8") as f:
+                data = json.load(f)
+            url_map = data.get("downloads", {}).get("client_mappings", {}).get("url")
+            if not url_map:
+                return None
+            ruta_map = os.path.join(self.dir_mappings, f"{version_base}.txt")
+            if not os.path.exists(ruta_map) or os.path.getsize(ruta_map) < 10_000:
+                self.actualizar_estado(f"Descargando mappings de {version_base}...")
+                self._descargar_archivo(url_map, ruta_map, verificar_zip=False)
+            return ruta_map if os.path.exists(ruta_map) else None
+        except Exception:
+            return None
+
     # --- CALCULADORA Y RADAR ---
     def al_cambiar_mineral_radar(self, event=None):
         if self.ultima_dimension:
@@ -2238,7 +2374,7 @@ class MiMinecraftLauncherJava:
         self.lbl_resultado_radar.config(text="\n".join(lineas), foreground=FG_TEXT)
         self.lbl_mini_ores.config(text="\n".join(lineas_mini), foreground=FG_TEXT)
 
-    # --- MODS POR INSTANCIA Y VERSIÓN ---
+# --- MODS POR INSTANCIA Y VERSIÓN ---
     def abrir_carpeta_mods(self):
         version = self.combo_version.get().strip() or "26.3"
         dir_inst = self.obtener_dir_instancia()
@@ -2287,40 +2423,6 @@ class MiMinecraftLauncherJava:
                 f"¿Deseas continuar de todos modos?"
             )
         return True
-
-    def _peticion_privada_release(self, token):
-        url_api = (
-            "https://" + "api." + "github.com/repos/"
-            + updater.GITHUB_REPO + "/releases/tags/" + updater.RELEASE_TAG
-        )
-        if os.name == "nt":
-            res = subprocess.run(
-                [
-                    "curl.exe", "-sL",
-                    "-H", f"User-Agent: {updater.APP_LLAVE}",
-                    "-H", f"Authorization: Bearer {token}",
-                    "-H", "Accept: application/vnd.github+json",
-                    url_api
-                ],
-                capture_output=True,
-                text=True,
-                timeout=10,
-                creationflags=subprocess.CREATE_NO_WINDOW
-            )
-            if res.returncode == 0 and res.stdout.strip():
-                return json.loads(res.stdout)
-        else:
-            req = urllib.request.Request(
-                url_api,
-                headers={
-                    "User-Agent": updater.APP_LLAVE,
-                    "Authorization": f"Bearer {token}",
-                    "Accept": "application/vnd.github+json"
-                }
-            )
-            with urllib.request.urlopen(req, timeout=10) as resp:
-                return json.loads(resp.read().decode("utf-8"))
-        return None
 
     def sincronizar_mixray_desde_release(self, dir_instancia, version_base, cargador="Fabric"):
         if not ES_PRIVADA:
@@ -2582,6 +2684,7 @@ class MiMinecraftLauncherJava:
             puerto_txt = self.entrada_puerto.get().strip()
             puerto = puerto_txt if puerto_txt.isdigit() else "25599"
         auto_mixray = self.var_auto_mixray.get() if ES_PRIVADA else False
+        radar_vanilla = self.var_radar_vanilla.get() if ES_PRIVADA else False
         skin_activa = self.skin_activa
 
         if not usuario or not version:
@@ -2595,12 +2698,12 @@ class MiMinecraftLauncherJava:
         self.boton_jugar.config(state=tk.DISABLED)
         hilo = threading.Thread(
             target=self.instalar_y_lanzar,
-            args=(usuario, version, ram, cargador, dir_inst, puerto, auto_mixray, skin_activa),
+            args=(usuario, version, ram, cargador, dir_inst, puerto, auto_mixray, radar_vanilla, skin_activa),
             daemon=True
         )
         hilo.start()
 
-    def instalar_y_lanzar(self, usuario, version_base, ram, cargador, dir_inst, puerto, auto_mixray, skin_activa):
+    def instalar_y_lanzar(self, usuario, version_base, ram, cargador, dir_inst, puerto, auto_mixray, radar_vanilla, skin_activa):
         callback = {
             "setStatus": self.actualizar_estado,
             "setProgress": self.actualizar_progreso,
@@ -2609,6 +2712,8 @@ class MiMinecraftLauncherJava:
 
         try:
             version_a_lanzar = version_base
+            ruta_agente = None
+            ruta_mappings = None
 
             if cargador == "Fabric":
                 if ES_PRIVADA and auto_mixray:
@@ -2684,6 +2789,10 @@ class MiMinecraftLauncherJava:
                     self.directorio_juego,
                     callback=callback
                 )
+                if ES_PRIVADA and radar_vanilla:
+                    self.actualizar_estado("Preparando Agente Radar Vanilla...")
+                    ruta_agente = self.sincronizar_agente_vanilla()
+                    ruta_mappings = self.obtener_mappings_vanilla(version_base)
 
             major_java = self._leer_java_major_version(version_base)
             ruta_java = self._buscar_java_local(major_java)
@@ -2704,6 +2813,10 @@ class MiMinecraftLauncherJava:
             jvm_args = [f"-Xmx{ram}", "-Xms1G"]
             if ES_PRIVADA:
                 jvm_args.append(f"-Dradar.port={puerto}")
+                if cargador == "Vanilla" and radar_vanilla and ruta_agente and os.path.exists(ruta_agente):
+                    jvm_args.append(f"-javaagent:{ruta_agente}")
+                    if ruta_mappings and os.path.exists(ruta_mappings):
+                        jvm_args.append(f"-Dradar.mappings={ruta_mappings}")
 
             opciones = {
                 "username": usuario,
@@ -2712,7 +2825,7 @@ class MiMinecraftLauncherJava:
                 "jvmArguments": jvm_args,
                 "gameDirectory": dir_inst,
                 "launcherName": "JLauncher",
-                "launcherVersion": "3.0"
+                "launcherVersion": "4.0"
             }
             if ruta_java:
                 opciones["executablePath"] = ruta_java
