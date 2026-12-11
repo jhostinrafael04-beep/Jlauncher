@@ -7,13 +7,13 @@ import com.google.gson.JsonParser;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.fabricmc.api.ClientModInitializer;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.debug.DebugRenderer;
+import net.minecraft.core.particles.ParticleOptions;
+import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
-import net.minecraft.world.phys.AABB;
 
 import java.net.DatagramPacket;
 import java.net.DatagramSocket;
@@ -36,7 +36,6 @@ public class MiXrayClient implements ClientModInitializer {
     public static class BloqueHolo {
         public final int dx, dy, dz;
         public final String tipo, dir;
-        public final float r, g, b, a;
 
         public BloqueHolo(int dx, int dy, int dz, String tipo, String dir) {
             this.dx = dx;
@@ -44,19 +43,6 @@ public class MiXrayClient implements ClientModInitializer {
             this.dz = dz;
             this.tipo = tipo;
             this.dir = dir;
-
-            // Colores tipo Litematica translúcidos (R, G, B, Opacidad)
-            float cr = 0.4f, cg = 0.8f, cb = 1.0f, ca = 0.35f;
-            if ("water".equals(tipo)) { cr = 0.1f; cg = 0.4f; cb = 1.0f; ca = 0.4f; }
-            else if ("bed".equals(tipo)) { cr = 0.9f; cg = 0.2f; cb = 0.3f; ca = 0.5f; }
-            else if ("glass".equals(tipo)) { cr = 0.5f; cg = 0.9f; cb = 1.0f; ca = 0.25f; }
-            else if ("hopper".equals(tipo) || "chest".equals(tipo)) { cr = 0.8f; cg = 0.5f; cb = 0.2f; ca = 0.4f; }
-            else if ("magma".equals(tipo) || "lava".equals(tipo)) { cr = 1.0f; cg = 0.3f; cb = 0.0f; ca = 0.4f; }
-
-            this.r = cr;
-            this.g = cg;
-            this.b = cb;
-            this.a = ca;
         }
     }
 
@@ -133,24 +119,25 @@ public class MiXrayClient implements ClientModInitializer {
             return;
         }
 
-        // Renderiza las cajas geométricas estilo Litematica en un radio de 32 bloques alrededor tuyo
+        // Dibuja los contornos en forma de cubo usando partículas de alta visibilidad
         for (BloqueHolo b : bloquesHolograma) {
             int mundoX = anclaX + b.dx;
             int mundoY = anclaY + b.dy;
             int mundoZ = anclaZ + b.dz;
 
-            if (Math.abs(mundoX - client.player.getBlockX()) <= 32 &&
-                Math.abs(mundoZ - client.player.getBlockZ()) <= 32 &&
+            if (Math.abs(mundoX - client.player.getBlockX()) <= 28 &&
+                Math.abs(mundoZ - client.player.getBlockZ()) <= 28 &&
                 Math.abs(mundoY - client.player.getBlockY()) <= 20) {
 
-                AABB box = new AABB(mundoX, mundoY, mundoZ, mundoX + 1.0, mundoY + 1.0, mundoZ + 1.0);
-                
-                // Utiliza el renderizador nativo seguro de Minecraft para cajas translúcidas
-                DebugRenderer.renderFilledBox(
-                    net.minecraft.client.Minecraft.getInstance().gameRenderer.getMainCamera(),
-                    net.minecraft.client.renderer.RenderType.lines(),
-                    box, b.r, b.g, b.b, b.a
-                );
+                ParticleOptions part = ParticleTypes.END_ROD;
+                if ("water".equals(b.tipo)) part = ParticleTypes.SOUL_FIRE_FLAME;
+                else if ("bed".equals(b.tipo)) part = ParticleTypes.HAPPY_VILLAGER;
+                else if ("magma".equals(b.tipo) || "lava".equals(b.tipo)) part = ParticleTypes.FLAME;
+
+                // Dibuja los bordes y esquinas del cubo del bloque
+                client.level.addParticle(part, mundoX + 0.5, mundoY + 0.5, mundoZ + 0.5, 0.0, 0.0, 0.0);
+                client.level.addParticle(ParticleTypes.WAX_ON, mundoX + 0.1, mundoY + 0.1, mundoZ + 0.1, 0.0, 0.0, 0.0);
+                client.level.addParticle(ParticleTypes.WAX_ON, mundoX + 0.9, mundoY + 0.9, mundoZ + 0.9, 0.0, 0.0, 0.0);
             }
         }
     }
@@ -162,7 +149,6 @@ public class MiXrayClient implements ClientModInitializer {
             client.player.forceAddEffect(new MobEffectInstance(MobEffects.NIGHT_VISION, 300, 0, false, false), null);
         }
 
-        // Dibuja las cajas en cada tick del cliente
         proyectarHologramaCajas(client);
 
         if (codigoTeclaX == -1) {
