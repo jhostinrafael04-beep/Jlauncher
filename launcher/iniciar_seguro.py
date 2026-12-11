@@ -1,9 +1,23 @@
 import os
+import shutil
 import sys
 import threading
 import time
 import tkinter as tk
 from tkinter import messagebox
+
+# Compatibilidad Nuitka --onefile (Nuitka usa __compiled__ en lugar de sys.frozen)
+if "__compiled__" in globals() and not getattr(sys, "frozen", False):
+    sys.frozen = True
+    sys._MEIPASS = os.path.dirname(os.path.abspath(__file__))
+    cand = os.environ.get("NUITKA_ONEFILE_BINARY") or sys.argv[0]
+    if not os.path.isfile(cand):
+        cand = shutil.which(cand) or os.path.abspath(cand)
+    cand = os.path.abspath(cand)
+    if not os.path.isfile(cand) and os.path.isfile(cand + ".exe"):
+        cand += ".exe"
+    if os.path.isfile(cand) and cand.lower().endswith(".exe"):
+        sys.executable = cand
 
 import seguridad
 import updater
