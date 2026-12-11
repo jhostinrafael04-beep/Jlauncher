@@ -49,7 +49,7 @@ jobs:
           CERT_PFX_B64: ${{ secrets.CERT_PFX_B64 }}
           CERT_PASSWORD: ${{ secrets.CERT_PASSWORD }}
         run: |
-          if (-not $env:PRIV_B64) { throw "Falta el secret ED25519_PRIVATE_KEY" }
+          if (-not $env:PRIV_B64.Trim()) { throw "Falta el secret ED25519_PRIVATE_KEY" }
 
           Set-Content -Path launcher/secret_key.py -Value "TOKEN = '$env:MI_TOKEN'" -Encoding utf8
           @"
@@ -62,12 +62,13 @@ jobs:
 
           $tp = ""
           if ($env:CERT_PFX_B64 -and $env:CERT_PASSWORD) {
-            [IO.File]::WriteAllBytes("cert.pfx", [Convert]::FromBase64String($env:CERT_PFX_B64))
+            [IO.File]::WriteAllBytes("cert.pfx", [Convert]::FromBase64String($env:CERT_PFX_B64.Trim()))
             $cert = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2("cert.pfx", $env:CERT_PASSWORD)
             $tp = $cert.Thumbprint
           }
 
-          $pub = python -c "import base64, os; from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey; from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat; p = Ed25519PrivateKey.from_private_bytes(base64.b64decode(os.environ['PRIV_B64'])); print(base64.b64encode(p.public_key().public_bytes(Encoding.Raw, PublicFormat.Raw)).decode())"
+          $pub = python -c "import base64, os; from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey; from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat; p = Ed25519PrivateKey.from_private_bytes(base64.b64decode(os.environ['PRIV_B64'].strip())); print(base64.b64encode(p.public_key().public_bytes(Encoding.Raw, PublicFormat.Raw)).decode())"
+          if ($LASTEXITCODE -ne 0) { throw "ED25519_PRIVATE_KEY inválida (debe ser Base64 de 32 bytes)." }
 
           @"
           BUILD_ID = '$env:GITHUB_RUN_NUMBER-$($env:GITHUB_SHA.Substring(0,7))'
@@ -79,6 +80,7 @@ jobs:
 
           python -m nuitka `
             --standalone --onefile --msvc=latest --remove-output `
+            --assume-yes-for-downloads `
             --windows-console-mode=disable `
             --enable-plugin=tk-inter `
             --windows-icon-from-ico=icono.ico `
@@ -86,6 +88,7 @@ jobs:
             --output-dir=dist `
             --output-filename=JLauncher.exe `
             launcher/iniciar_seguro.py
+          if ($LASTEXITCODE -ne 0) { throw "Error al compilar JLauncher.exe con Nuitka" }
 
           if (Test-Path "cert.pfx") {
             $st = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe" | Sort-Object FullName -Descending | Select-Object -First 1 -ExpandProperty FullName
@@ -134,7 +137,7 @@ jobs:
           CERT_PFX_B64: ${{ secrets.CERT_PFX_B64 }}
           CERT_PASSWORD: ${{ secrets.CERT_PASSWORD }}
         run: |
-          if (-not $env:PRIV_B64) { throw "Falta el secret ED25519_PRIVATE_KEY" }
+          if (-not $env:PRIV_B64.Trim()) { throw "Falta el secret ED25519_PRIVATE_KEY" }
 
           # Excluir código privado del binario de Amigos sin alterar el repositorio
           Set-Content -Path launcher/granjas.py -Value "" -Encoding utf8
@@ -161,23 +164,25 @@ jobs:
 
           $tp = ""
           if ($env:CERT_PFX_B64 -and $env:CERT_PASSWORD) {
-            [IO.File]::WriteAllBytes("cert.pfx", [Convert]::FromBase64String($env:CERT_PFX_B64))
+            [IO.File]::WriteAllBytes("cert.pfx", [Convert]::FromBase64String($env:CERT_PFX_B64.Trim()))
             $cert = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2("cert.pfx", $env:CERT_PASSWORD)
             $tp = $cert.Thumbprint
           }
 
-          $pub = python -c "import base64, os; from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey; from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat; p = Ed25519PrivateKey.from_private_bytes(base64.b64decode(os.environ['PRIV_B64'])); print(base64.b64encode(p.public_key().public_bytes(Encoding.Raw, PublicFormat.Raw)).decode())"
+          $pub = python -c "import base64, os; from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey; from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat; p = Ed25519PrivateKey.from_private_bytes(base64.b64decode(os.environ['PRIV_B64'].strip())); print(base64.b64encode(p.public_key().public_bytes(Encoding.Raw, PublicFormat.Raw)).decode())"
+          if ($LASTEXITCODE -ne 0) { throw "ED25519_PRIVATE_KEY inválida (debe ser Base64 de 32 bytes)." }
 
           @"
           BUILD_ID = 'amigos-$env:GITHUB_RUN_NUMBER-$($env:GITHUB_SHA.Substring(0,7))'
           BUILD_NUM = $env:GITHUB_RUN_NUMBER
           CLAVE_PUBLICA_ED25519_B64 = '$pub'
           CERT_THUMBPRINT_ESPERADO = '$tp'
-          MODO_ESTRICTO_ONLINE = True
+          MODO_ESTRICTO_ONLINE = False
           "@ | Set-Content -Path launcher/build_info.py -Encoding utf8
 
           python -m nuitka `
             --standalone --onefile --msvc=latest --remove-output `
+            --assume-yes-for-downloads `
             --windows-console-mode=disable `
             --enable-plugin=tk-inter `
             --windows-icon-from-ico=icono.ico `
@@ -185,6 +190,7 @@ jobs:
             --output-dir=dist `
             --output-filename=JLauncher-Amigos.exe `
             launcher/iniciar_seguro.py
+          if ($LASTEXITCODE -ne 0) { throw "Error al compilar JLauncher-Amigos.exe con Nuitka" }
 
           if (Test-Path "cert.pfx") {
             $st = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe" | Sort-Object FullName -Descending | Select-Object -First 1 -ExpandProperty FullName
@@ -197,7 +203,8 @@ jobs:
             Remove-Item cert.pfx -Force
           }
 
-          python -c "import base64, hashlib, json, os; from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey; p = Ed25519PrivateKey.from_private_bytes(base64.b64decode(os.environ['PRIV_B64'])); h = hashlib.sha256(open('dist/JLauncher-Amigos.exe','rb').read()).hexdigest(); m = json.dumps({'archivos': {'JLauncher-Amigos.exe': {'sha256': h}}}, indent=2).encode(); open('manifest.json','wb').write(m); open('manifest.sig','w').write(base64.b64encode(p.sign(m)).decode()); est = open('estado.json','rb').read(); open('estado.sig','w').write(base64.b64encode(p.sign(est)).decode())"
+          python -c "import base64, hashlib, json, os; from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey; p = Ed25519PrivateKey.from_private_bytes(base64.b64decode(os.environ['PRIV_B64'].strip())); h = hashlib.sha256(open('dist/JLauncher-Amigos.exe','rb').read()).hexdigest(); m = json.dumps({'archivos': {'JLauncher-Amigos.exe': {'sha256': h}}}, indent=2).encode(); open('manifest.json','wb').write(m); open('manifest.sig','w').write(base64.b64encode(p.sign(m)).decode()); est = open('estado.json','rb').read() if os.path.exists('estado.json') else json.dumps({'activo': True, 'min_build': 1, 'builds_bloqueados': [], 'mensaje': 'OK'}, indent=2).encode(); open('estado.json','wb').write(est); open('estado.sig','w').write(base64.b64encode(p.sign(est)).decode())"
+          if ($LASTEXITCODE -ne 0) { throw "Error al generar las firmas de JLauncher-Amigos" }
 
       - name: Publicar JLauncher-Amigos y firmas en su Repo Privado
         uses: softprops/action-gh-release@v2
@@ -478,7 +485,7 @@ jobs:
           import base64, hashlib, json, os
           from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
-          priv = Ed25519PrivateKey.from_private_bytes(base64.b64decode(os.environ["PRIV_B64"]))
+          priv = Ed25519PrivateKey.from_private_bytes(base64.b64decode(os.environ["PRIV_B64"].strip()))
           archivos = {}
           for nombre in sorted(os.listdir("rel_assets")):
               if nombre in ("manifest.json", "manifest.sig", "estado.json", "estado.sig"):
@@ -495,7 +502,11 @@ jobs:
           open("manifest.json", "wb").write(man_bytes)
           open("manifest.sig", "w").write(base64.b64encode(priv.sign(man_bytes)).decode())
 
-          est_bytes = open("estado.json", "rb").read()
+          if os.path.exists("estado.json"):
+              est_bytes = open("estado.json", "rb").read()
+          else:
+              est_bytes = json.dumps({"activo": True, "min_build": 1, "builds_bloqueados": [], "mensaje": "OK"}, indent=2).encode("utf-8")
+              open("estado.json", "wb").write(est_bytes)
           open("estado.sig", "w").write(base64.b64encode(priv.sign(est_bytes)).decode())
           EOF
           gh release upload ultima-compilacion manifest.json manifest.sig estado.json estado.sig --clobber
