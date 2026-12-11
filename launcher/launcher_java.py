@@ -691,6 +691,7 @@ class MiMinecraftLauncherJava:
                 puerto_holograma=25600
             )
             self.combo_version.bind("<<ComboboxSelected>>", lambda e: self.panel_granjas.actualizar_por_version(), add="+")
+
     def alternar_mini_radar(self):
         if not ES_PRIVADA:
             return
@@ -987,24 +988,168 @@ class MiMinecraftLauncherJava:
     def _diagnosticar_crash(self, dir_inst, stdout, stderr):
         return "Revisa el registro en la carpeta de la instancia."
 
+    # --- SKIN PRO ---
     def refrescar_galeria_skins(self):
-        pass
+        if not hasattr(self, "combo_galeria_skins"):
+            return
+        os.makedirs(self.dir_galeria_skins, exist_ok=True)
+        skins = sorted(f for f in os.listdir(self.dir_galeria_skins) if f.lower().endswith(".png"))
+        self.combo_galeria_skins.config(values=skins)
+        if self.skin_activa and self.skin_nombre in skins:
+            self.combo_galeria_skins.set(self.skin_nombre)
+        else:
+            self.combo_galeria_skins.set("")
 
     def seleccionar_skin_galeria(self, event=None):
-        pass
+        elegida = self.combo_galeria_skins.get().strip()
+        if not elegida:
+            return
+        origen = os.path.join(self.dir_galeria_skins, elegida)
+        if not os.path.exists(origen):
+            return
+        destino = self._ruta_skin_instancia()
+        os.makedirs(os.path.dirname(destino), exist_ok=True)
+        shutil.copy2(origen, destino)
+        self.skin_activa = True
+        self.skin_nombre = elegida
+        self.actualizar_preview_skin()
+        self.guardar_config()
 
     def girar_vista_skin(self):
         self.skin_vista_espalda = not self.skin_vista_espalda
         self.actualizar_preview_skin()
 
     def descargar_skin_por_nick(self):
-        pass
+        nick = self.entrada_nick_skin.get().strip()
+        if not nick:
+            messagebox.showinfo("Nick vacío", "Escribe el nombre de un jugador oficial de Minecraft.")
+            return
+        self.btn_bajar_skin.config(state=tk.DISABLED)
+        self.actualizar_estado(f"Buscando skin oficial de {nick}...")
+
+        def _worker():
+            try:
+                url_perfil = f"https://api.mojang.com/users/profiles/minecraft/{urllib.parse.quote(nick)}"
+                req = urllib.request.Request(url_perfil, headers={"User-Agent": "JLauncher/2.0"})
+                with urllib.request.urlopen(req, timeout=10) as resp:
+                    perf = json.loads(resp.read().decode("utf-8"))
+                uuid_mc = perf.get("id")
+                if not uuid_mc:
+                    raise Exception(f"No existe el jugador '{nick}'.")
+
+                url_sess = f"https://sessionserver.mojang.com/session/minecraft/profile/{uuid_mc}"
+                req2 = urllib.request.Request(url_sess, headers={"User-Agent": "JLauncher/2.0"})
+                with urllib.request.urlopen(req2, timeout=10) as resp2:
+                    sess = json.loads(resp2.read().decode("utf-8"))
+
+                url_skin = None
+                for prop in sess.get("properties", []):
+                    if prop.get("name") == "textures":
+                        tex_data = json.loads(base64.b64decode(prop["value"]).decode("utf-8"))
+                        url_skin = tex_data.get("textures", {}).get("SKIN", {}).get("url")
+                        break
+                if not url_skin:
+                    raise Exception("El jugador usa la skin por defecto.")
+
+                nombre_archivo = f"{re.sub(r'[^a-zA-Z0-9_-]', '_', nick)}.png"
+                ruta_gal = os.path.join(self.dir_galeria_skins, nombre_archivo)
+                self._descargar_archivo(url_skin, ruta_gal, verificar_zip=False)
+
+                destino = self._ruta_skin_instancia()
+                os.makedirs(os.path.dirname(destino), exist_ok=True)
+                shutil.copy2(ruta_gal, destino)
+
+                def _ok():
+                    self.skin_activa = True
+                    self.skin_nombre = nombre_archivo
+                    self.actualizar_preview_skin()
+                    self.refrescar_galeria_skins()
+                    self.guardar_config()
+                    messagebox.showinfo("Skin Descargada", f"Se aplicó la skin de {nick}.")
+
+                self.root.after(0, _ok)
+            except Exception as e:
+                self.root.after(0, lambda: messagebox.showerror("Error", f"No se pudo descargar la skin:\n{e}"))
+            finally:
+                self.actualizar_estado("Listo para jugar")
+                self.root.after(0, lambda: self.btn_bajar_skin.config(state=tk.NORMAL))
+
+        threading.Thread(target=_worker, daemon=True).start()
 
     def actualizar_texto_skin(self):
-        pass
+        if self.skin_activa and self.skin_nombre:
+            nombre = self.skin_nombre if len(self.skin_nombre) <= 26 else self.skin_nombre[:23] + "..."
+            lado = "Espalda" if self.skin_vista_espalda else "Frente"
+            self.lbl_skin.config(text=f"Activa: {nombre} ({lado})", foreground=FG_OK)
+        else:
+            self.lbl_skin.config(text="Skin: Por defecto (.png 64x64 o Nick)", foreground=FG_MUTED)
+
+    def _leer_pixel_hex(self, src, sx, sy):
+        try:
+            if src.transparency_get(sx, sy):
+                return None
+            val = src.get(sx, sy)
+            if isinstance(val, str):
+                partes = val.split()
+                r, g, b = int(partes[0]), int(partes[1]), int(partes[2])
+            else:
+                r, g, b = int(val[0]), int(val[1]), int(val[2])
+            return f"#{r:02x}{g:02x}{b:02x}"
+        except Exception:
+            return None
+
+    def _dibujar_region_skin(self, src, preview, w, h, u0, v0, ancho, alto, dx0, dy0, espejo=False):
+        escala_u = w / 64.0
+        escala_v = h / (64.0 if h >= w else 32.0)
+        escala_px = 2
+
+        for dy in range(alto):
+            for dx in range(ancho):
+                u = u0 + ((ancho - 1 - dx) if espejo else dx)
+                v = v0 + dy
+                sx = min(w - 1, int(u * escala_u))
+                sy = min(h - 1, int(v * escala_v))
+                color = self._leer_pixel_hex(src, sx, sy)
+                if color:
+                    px = (dx0 + dx) * escala_px
+                    py = (dy0 + dy) * escala_px
+                    preview.put(color, to=(px, py, px + escala_px, py + escala_px))
 
     def actualizar_preview_skin(self):
-        pass
+        self.canvas_skin.delete("all")
+        self.actualizar_texto_skin()
+        ruta_skin = self._ruta_skin_instancia()
+        if not self.skin_activa or not os.path.exists(ruta_skin):
+            self.preview_skin_img = None
+            self.canvas_skin.create_text(29, 45, text="Sin\nskin", fill=FG_MUTED, font=("Segoe UI", 8), justify=tk.CENTER)
+            return
+
+        try:
+            src = tk.PhotoImage(file=ruta_skin)
+            w, h = src.width(), src.height()
+            preview = tk.PhotoImage(width=48, height=90)
+            moderna = (h >= w)
+
+            if not self.skin_vista_espalda:
+                self._dibujar_region_skin(src, preview, w, h, 8, 8, 8, 8, 5, 2)
+                self._dibujar_region_skin(src, preview, w, h, 20, 20, 8, 12, 5, 10)
+                if moderna:
+                    self._dibujar_region_skin(src, preview, w, h, 20, 36, 8, 12, 5, 10)
+                self._dibujar_region_skin(src, preview, w, h, 44, 20, 4, 12, 1, 10)
+                self._dibujar_region_skin(src, preview, w, h, 4, 20, 4, 12, 13, 10)
+            else:
+                self._dibujar_region_skin(src, preview, w, h, 24, 8, 8, 8, 5, 2)
+                self._dibujar_region_skin(src, preview, w, h, 32, 20, 8, 12, 5, 10)
+                if moderna:
+                    self._dibujar_region_skin(src, preview, w, h, 32, 36, 8, 12, 5, 10)
+                self._dibujar_region_skin(src, preview, w, h, 52, 20, 4, 12, 1, 10)
+                self._dibujar_region_skin(src, preview, w, h, 12, 20, 4, 12, 13, 10)
+
+            self.preview_skin_img = preview
+            self.canvas_skin.create_image(29, 45, image=self.preview_skin_img, anchor=tk.CENTER)
+        except Exception:
+            self.preview_skin_img = None
+            self.canvas_skin.create_text(29, 45, text="Error\nvista", fill=FG_ERR, font=("Segoe UI", 8), justify=tk.CENTER)
 
     def elegir_skin_png(self):
         ruta = filedialog.askopenfilename(
@@ -1023,8 +1168,7 @@ class MiMinecraftLauncherJava:
             if ancho < 64 or (ancho != alto and ancho != alto * 2):
                 messagebox.showwarning(
                     "Dimensiones no válidas",
-                    f"La imagen mide {ancho}x{alto}.\n"
-                    f"Usa un archivo de skin desplegado estándar de Minecraft (64x64 o 64x32)."
+                    f"La imagen mide {ancho}x{alto}.\nUsa una textura de skin válida de Minecraft."
                 )
                 return
 
@@ -1047,7 +1191,14 @@ class MiMinecraftLauncherJava:
     def quitar_skin(self):
         self.skin_activa = False
         self.skin_nombre = ""
+        ruta_skin = self._ruta_skin_instancia()
+        if os.path.exists(ruta_skin):
+            try:
+                os.remove(ruta_skin)
+            except Exception:
+                pass
         self.actualizar_preview_skin()
+        self.refrescar_galeria_skins()
         self.guardar_config()
 
     def aplicar_skin_resource_pack(self, dir_instancia, version_base, activa):
