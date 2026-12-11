@@ -1,9 +1,12 @@
 import base64
+import ctypes
+from ctypes import wintypes
 import hashlib
 import json
 import os
 import subprocess
 import sys
+import urllib.error
 import urllib.request
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 from cryptography.exceptions import InvalidSignature
@@ -24,21 +27,132 @@ try:
     BUILD_NUM = int(getattr(build_info, "BUILD_NUM", 0))
     CLAVE_PUBLICA_ED25519_B64 = getattr(build_info, "CLAVE_PUBLICA_ED25519_B64", "")
     CERT_THUMBPRINT_ESPERADO = getattr(build_info, "CERT_THUMBPRINT_ESPERADO", "")
+    EXIGIR_INTERNET_SIEMPRE = getattr(build_info, "MODO_ESTRICTO_ONLINE", False)
 except ImportError:
     BUILD_ID = "dev"
     BUILD_NUM = 0
     CLAVE_PUBLICA_ED25519_B64 = ""
     CERT_THUMBPRINT_ESPERADO = ""
-
-MODO_ESTRICTO_ONLINE = False  # Cámbialo a True si quieres exigir internet siempre para arrancar
+    EXIGIR_INTERNET_SIEMPRE = False
 
 URL_BASE_REPO = f"https://api.github.com/repos/{GITHUB_REPO}/"
+ENTROPIA_DPAPI = b"JLauncher-Sello-v1"
 
 
 class SecurityError(Exception):
     pass
 
 
+# --- Cifrado local ligado al equipo con Windows DPAPI ---
+class _DATA_BLOB(ctypes.Structure):
+    _fields_ = [
+        ("cbData", wintypes.DWORD),
+        ("pbData", ctypes.POINTER(ctypes.c_ubyte)),
+    ]
+
+
+def _dpapi_proteger(datos: bytes) -> bytes:
+    if os.name != "nt":
+        return datos
+    crypt32 = ctypes.windll.crypt32
+    kernel32 = ctypes.windll.kernel32
+    kernel32.LocalFree.argtypes = [wintypes.HLOCAL]
+    kernel32.LocalFree.restype = wintypes.HLOCAL
+    crypt32.CryptProtectData.argtypes = [
+        ctypes.POINTER(_DATA_BLOB), wintypes.LPCWSTR, ctypes.POINTER(_DATA_BLOB),
+        ctypes.c_void_p, ctypes.c_void_p, wintypes.DWORD, ctypes.POINTER(_DATA_BLOB)
+    ]
+    crypt32.CryptProtectData.restype = wintypes.BOOL
+
+    buf_in = ctypes.create_string_buffer(datos, len(datos))
+    buf_ent = ctypes.create_string_buffer(ENTROPIA_DPAPI, len(ENTROPIA_DPAPI))
+    blob_in = _DATA_BLOB(len(datos), ctypes.cast(buf_in, ctypes.POINTER(ctypes.c_ubyte)))
+    blob_ent = _DATA_BLOB(len(ENTROPIA_DPAPI), ctypes.cast(buf_ent, ctypes.POINTER(ctypes.c_ubyte)))
+    blob_out = _DATA_BLOB()
+
+    if not crypt32.CryptProtectData(ctypes.byref(blob_in), None, ctypes.byref(blob_ent), None, None, 0x1, ctypes.byref(blob_out)):
+        raise SecurityError("No se pudo crear el sello de activación local.")
+    try:
+        return ctypes.string_at(blob_out.pbData, blob_out.cbData)
+    finally:
+        kernel32.LocalFree(blob_out.pbData)
+
+
+def _dpapi_desproteger(datos: bytes) -> bytes:
+    if os.name != "nt":
+        return datos
+    crypt32 = ctypes.windll.crypt32
+    kernel32 = ctypes.windll.kernel32
+    kernel32.LocalFree.argtypes = [wintypes.HLOCAL]
+    kernel32.LocalFree.restype = wintypes.HLOCAL
+    crypt32.CryptUnprotectData.argtypes = [
+        ctypes.POINTER(_DATA_BLOB), ctypes.POINTER(wintypes.LPWSTR), ctypes.POINTER(_DATA_BLOB),
+        ctypes.c_void_p, ctypes.c_void_p, wintypes.DWORD, ctypes.POINTER(_DATA_BLOB)
+    ]
+    crypt32.CryptUnprotectData.restype = wintypes.BOOL
+
+    buf_in = ctypes.create_string_buffer(datos, len(datos))
+    buf_ent = ctypes.create_string_buffer(ENTROPIA_DPAPI, len(ENTROPIA_DPAPI))
+    blob_in = _DATA_BLOB(len(datos), ctypes.cast(buf_in, ctypes.POINTER(ctypes.c_ubyte)))
+    blob_ent = _DATA_BLOB(len(ENTROPIA_DPAPI), ctypes.cast(buf_ent, ctypes.POINTER(ctypes.c_ubyte)))
+    blob_out = _DATA_BLOB()
+
+    if not crypt32.CryptUnprotectData(ctypes.byref(blob_in), None, ctypes.byref(blob_ent), None, None, 0x1, ctypes.byref(blob_out)):
+        raise SecurityError("Sello de activación inválido o de otro equipo.")
+    try:
+        return ctypes.string_at(blob_out.pbData, blob_out.cbData)
+    finally:
+        kernel32.LocalFree(blob_out.pbData)
+
+
+def _ruta_sello(updater_mod) -> str:
+    dir_juego = updater_mod._directorio_juego()
+    os.makedirs(dir_juego, exist_ok=True)
+    return os.path.join(dir_juego, "activacion.dat")
+
+
+def _guardar_sello_local(updater_mod):
+    if not getattr(sys, "frozen", False):
+        return
+    datos = json.dumps({
+        "build_id": BUILD_ID,
+        "exe_sha256": sha256_archivo(sys.executable),
+        "activo": True,
+    }).encode("utf-8")
+    with open(_ruta_sello(updater_mod), "wb") as f:
+        f.write(_dpapi_proteger(datos))
+
+
+def _borrar_sello_local(updater_mod):
+    ruta = _ruta_sello(updater_mod)
+    if os.path.exists(ruta):
+        try:
+            os.remove(ruta)
+        except Exception:
+            pass
+
+
+def _validar_sello_local(updater_mod):
+    if not getattr(sys, "frozen", False):
+        return
+    ruta = _ruta_sello(updater_mod)
+    if not os.path.exists(ruta):
+        raise SecurityError("Primera verificación requerida.\nConéctate a internet para validar el launcher.")
+    try:
+        raw = open(ruta, "rb").read()
+        info = json.loads(_dpapi_desproteger(raw).decode("utf-8"))
+    except SecurityError:
+        raise
+    except Exception as e:
+        raise SecurityError("Sello local dañado. Conéctate a internet para reactivar.") from e
+
+    if not info.get("activo") or info.get("build_id") != BUILD_ID:
+        raise SecurityError("Esta compilación requiere verificación por internet.")
+    if info.get("exe_sha256") != sha256_archivo(sys.executable):
+        raise SecurityError("El ejecutable fue modificado. No coinciden las firmas.")
+
+
+# --- Validaciones de red, firma e integridad ---
 def _validar_url_oficial(url: str):
     if not url.startswith("https://"):
         raise SecurityError("Solo se permiten conexiones HTTPS.")
@@ -53,7 +167,7 @@ def _validar_url_oficial(url: str):
         raise SecurityError(f"Origen bloqueado (fuera de tu repositorio):\n{url}")
 
 
-def _descargar_bytes(url: str, headers_extra=None, timeout=20) -> bytes:
+def _descargar_bytes(url: str, headers_extra=None, timeout=12) -> bytes:
     _validar_url_oficial(url)
     headers = {"User-Agent": "JLauncher-Security/1.0"}
     if headers_extra:
@@ -86,7 +200,6 @@ def verificar_firma_ed25519(datos_bytes: bytes, firma_b64: str) -> dict:
 def verificar_integridad_exe():
     if not getattr(sys, "frozen", False) or os.name != "nt":
         return
-
     env = os.environ.copy()
     env["TARGET_EXE"] = sys.executable
     ps = (
@@ -102,7 +215,6 @@ def verificar_integridad_exe():
     salida = (res.stdout or "").strip()
     if "|" not in salida:
         raise SecurityError("No se pudo verificar la firma del ejecutable.")
-
     status, thumbprint = salida.split("|", 1)
     if status == "HashMismatch":
         raise SecurityError("El ejecutable fue modificado después de compilarse.")
@@ -110,7 +222,7 @@ def verificar_integridad_exe():
         if status == "NotSigned":
             raise SecurityError("El ejecutable no tiene firma digital oficial.")
         if thumbprint.strip().upper() != CERT_THUMBPRINT_ESPERADO.strip().upper():
-            raise SecurityError("El certificado del ejecutable no coincide con el de tu repositorio.")
+            raise SecurityError("El certificado del ejecutable no coincide con el oficial.")
 
 
 def _obtener_assets_release(token=None):
@@ -121,34 +233,46 @@ def _obtener_assets_release(token=None):
     return {a["name"]: a for a in datos.get("assets", [])}
 
 
-def verificar_estado_remoto(token=None):
+def verificar_clave_o_offline(updater_mod, token=None) -> bool:
+    """
+    Devuelve True si verificó online con éxito.
+    Devuelve False si no hay internet pero tiene sello DPAPI válido de una activación previa.
+    Lanza SecurityError si fue revocado, alterado o nunca se activó online.
+    """
     if not CLAVE_PUBLICA_ED25519_B64:
-        return
+        return True
+
     try:
         assets = _obtener_assets_release(token)
         if "estado.json" not in assets or "estado.sig" not in assets:
-            if MODO_ESTRICTO_ONLINE:
-                raise SecurityError("Falta estado.json / estado.sig en el release.")
-            return
+            raise SecurityError("Falta estado.json / estado.sig en el release oficial.")
         headers_bin = {"Accept": "application/octet-stream"}
         if token:
             headers_bin["Authorization"] = f"Bearer {token}"
         estado_bytes = _descargar_bytes(assets["estado.json"]["url"], headers_bin)
         firma_b64 = _descargar_bytes(assets["estado.sig"]["url"], headers_bin).decode("utf-8")
         estado = verificar_firma_ed25519(estado_bytes, firma_b64)
+
+        if not estado.get("activo", True):
+            _borrar_sello_local(updater_mod)
+            raise SecurityError(estado.get("mensaje", "Launcher bloqueado remotamente."))
+        if BUILD_ID in estado.get("builds_bloqueados", []):
+            _borrar_sello_local(updater_mod)
+            raise SecurityError(estado.get("mensaje", f"Compilación {BUILD_ID} revocada."))
+        if BUILD_NUM < int(estado.get("min_build", 0)):
+            _borrar_sello_local(updater_mod)
+            raise SecurityError(estado.get("mensaje", "Versión obsoleta. Actualiza el launcher."))
+
+        _guardar_sello_local(updater_mod)
+        return True
+
     except SecurityError:
         raise
-    except Exception as e:
-        if MODO_ESTRICTO_ONLINE:
-            raise SecurityError(f"No se pudo validar el launcher en GitHub.\n({e})") from e
-        return
-
-    if not estado.get("activo", True):
-        raise SecurityError(estado.get("mensaje", "Launcher bloqueado remotamente."))
-    if BUILD_ID in estado.get("builds_bloqueados", []):
-        raise SecurityError(estado.get("mensaje", f"Compilación {BUILD_ID} revocada."))
-    if BUILD_NUM < int(estado.get("min_build", 0)):
-        raise SecurityError(estado.get("mensaje", "Versión obsoleta. Actualiza el launcher."))
+    except (urllib.error.URLError, OSError, TimeoutError):
+        if EXIGIR_INTERNET_SIEMPRE:
+            raise SecurityError("Se requiere conexión a internet para validar el launcher.")
+        _validar_sello_local(updater_mod)
+        return False
 
 
 def verificar_manifest_y_sha256(ruta_archivo: str, nombre_asset: str, token=None):
