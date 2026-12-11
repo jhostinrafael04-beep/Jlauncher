@@ -7,7 +7,8 @@
     "BlockFaceMixin",
     "LightmapMixin",
     "ClientTickMixin",
-    "HologramRenderMixin"
+    "HologramRenderMixin",
+    "HologramBlockMixin"
   ],
   "injectors": {
     "defaultRequire": 1
