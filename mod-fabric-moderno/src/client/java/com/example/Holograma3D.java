@@ -8,7 +8,9 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gizmos.GizmoStyle;
 import net.minecraft.gizmos.Gizmos;
+import net.minecraft.gizmos.TextGizmo.Style;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 
 import java.net.DatagramPacket;
 import java.net.DatagramSocket;
@@ -22,6 +24,8 @@ public class Holograma3D {
     public static class BloqueHolo {
         public final int dx, dy, dz;
         public final String tipo, dir;
+        public final String etiqueta;
+        public final int colorTexto;
         public final GizmoStyle estiloNormal;
         public final GizmoStyle estiloColocado;
 
@@ -32,55 +36,93 @@ public class Holograma3D {
             this.tipo = tipo;
             this.dir = dir;
 
-            int stroke = 0xCC60A5FA;
-            int fill = 0x2E38BDF8;
+            // Por defecto (solid): borde blanco nítido y relleno casi invisible para no tapar el interior
+            int stroke = 0xB8E2E8F0;
+            int fill = 0x10CBD5E1;
+            String label = "";
+            int textCol = 0xFFFFFFFF;
 
             if ("water".equals(tipo)) {
-                stroke = 0xDD3B82F6;
-                fill = 0x452563EB;
+                stroke = 0xEE2563EB;
+                fill = 0x441D4ED8;
+                label = "AGUA";
+                textCol = 0xFF60A5FA;
             } else if ("glass".equals(tipo)) {
-                stroke = 0xCC67E8F9;
-                fill = 0x2867E8F9;
+                stroke = 0xCC38BDF8;
+                fill = 0x0C38BDF8;
+                label = "CRISTAL";
+                textCol = 0xFF7DD3FC;
             } else if ("bed".equals(tipo)) {
-                stroke = 0xDDEF4444;
-                fill = 0x45DC2626;
+                stroke = 0xEEEF4444;
+                fill = 0x48DC2626;
+                label = "CAMA";
+                textCol = 0xFFFCA5A5;
             } else if ("dirt".equals(tipo)) {
                 stroke = 0xCCA16207;
-                fill = 0x38854D0E;
+                fill = 0x35854D0E;
+                label = "TIERRA";
+                textCol = 0xFFFDE047;
             } else if ("hopper".equals(tipo)) {
-                stroke = 0xCC94A3B8;
-                fill = 0x40475569;
+                stroke = 0xEE94A3B8;
+                fill = 0x48475569;
+                label = "TOLVA";
+                textCol = 0xFFE2E8F0;
             } else if ("chest".equals(tipo)) {
-                stroke = 0xDDF59E0B;
-                fill = 0x40D97706;
+                stroke = 0xEEF59E0B;
+                fill = 0x44D97706;
+                label = "COFRE";
+                textCol = 0xFFFCD34D;
             } else if ("trapdoor".equals(tipo)) {
-                stroke = 0xCCEAB308;
-                fill = 0x38CA8A04;
+                stroke = 0xEEEAB308;
+                fill = 0x3CCA8A04;
+                label = "TRAMPILLA";
+                textCol = 0xFFFEF08A;
             } else if ("leaves".equals(tipo)) {
-                stroke = 0xCC4ADE80;
-                fill = 0x3222C55E;
+                stroke = 0xCC22C55E;
+                fill = 0x2416A34A;
+                label = "HOJAS";
+                textCol = 0xFF86EFAC;
             } else if ("piston".equals(tipo)) {
-                stroke = 0xCCE2E8F0;
+                stroke = 0xEEE2E8F0;
                 fill = 0x3894A3B8;
+                label = "PISTON";
+                textCol = 0xFFFFFFFF;
             } else if ("observer".equals(tipo)) {
-                stroke = 0xCC64748B;
-                fill = 0x40334155;
+                stroke = 0xEE64748B;
+                fill = 0x45334155;
+                label = "OBS";
+                textCol = 0xFFCBD5E1;
             } else if ("redstone".equals(tipo)) {
-                stroke = 0xDDF43F5E;
-                fill = 0x40E11D48;
+                stroke = 0xEEF43F5E;
+                fill = 0x45E11D48;
+                label = "REDSTONE";
+                textCol = 0xFFFDA4AF;
             } else if ("mob_spot".equals(tipo)) {
-                stroke = 0xDDA855F7;
+                stroke = 0xEEA855F7;
                 fill = 0x3C9333EA;
-            } else if ("magma".equals(tipo) || "lava".equals(tipo)) {
-                stroke = 0xDDF97316;
+                label = "MOBS";
+                textCol = 0xFFD8B4FE;
+            } else if ("magma".equals(tipo)) {
+                stroke = 0xEEF97316;
                 fill = 0x48EA580C;
+                label = "MAGMA";
+                textCol = 0xFFFDBA74;
+            } else if ("lava".equals(tipo)) {
+                stroke = 0xEEFB923C;
+                fill = 0x52EA580C;
+                label = "LAVA";
+                textCol = 0xFFFED7AA;
             } else if ("campfire".equals(tipo)) {
-                stroke = 0xDDFACC15;
-                fill = 0x40EAB308;
+                stroke = 0xEEFACC15;
+                fill = 0x45EAB308;
+                label = "FOGATA";
+                textCol = 0xFFFEF08A;
             }
 
+            this.etiqueta = label;
+            this.colorTexto = textCol;
             this.estiloNormal = GizmoStyle.strokeAndFill(stroke, 2.0F, fill);
-            this.estiloColocado = GizmoStyle.stroke(0x4522C55E, 1.0F);
+            this.estiloColocado = GizmoStyle.stroke(0x4022C55E, 1.0F);
         }
     }
 
@@ -152,6 +194,46 @@ public class Holograma3D {
         hilo.start();
     }
 
+    private static AABB crearCajaBloque(int mx, int my, int mz, String tipo) {
+        if ("bed".equals(tipo)) {
+            return new AABB(mx + 0.04, my + 0.02, mz + 0.04, mx + 0.96, my + 0.56, mz + 0.96);
+        }
+        if ("trapdoor".equals(tipo)) {
+            return new AABB(mx + 0.04, my + 0.02, mz + 0.04, mx + 0.96, my + 0.20, mz + 0.96);
+        }
+        if ("redstone".equals(tipo)) {
+            return new AABB(mx + 0.12, my + 0.02, mz + 0.12, mx + 0.88, my + 0.20, mz + 0.88);
+        }
+        if ("campfire".equals(tipo)) {
+            return new AABB(mx + 0.06, my + 0.02, mz + 0.06, mx + 0.94, my + 0.44, mz + 0.94);
+        }
+        if ("chest".equals(tipo)) {
+            return new AABB(mx + 0.07, my + 0.01, mz + 0.07, mx + 0.93, my + 0.88, mz + 0.93);
+        }
+        if ("hopper".equals(tipo)) {
+            return new AABB(mx + 0.12, my + 0.10, mz + 0.12, mx + 0.88, my + 0.96, mz + 0.88);
+        }
+        if ("water".equals(tipo)) {
+            return new AABB(mx + 0.03, my + 0.02, mz + 0.03, mx + 0.97, my + 0.88, mz + 0.97);
+        }
+        return new AABB(mx + 0.035, my + 0.035, mz + 0.035, mx + 0.965, my + 0.965, mz + 0.965);
+    }
+
+    private static void dibujarFlechaDireccion(int mx, int my, int mz, String dir, int color) {
+        if (dir == null || dir.isEmpty()) return;
+        double vx = 0, vy = 0, vz = 0;
+        if ("N".equals(dir)) vz = -0.38;
+        else if ("S".equals(dir)) vz = 0.38;
+        else if ("E".equals(dir)) vx = 0.38;
+        else if ("W".equals(dir)) vx = -0.38;
+        else if ("U".equals(dir)) vy = 0.38;
+        else if ("D".equals(dir)) vy = -0.38;
+        else return;
+
+        Vec3 centro = new Vec3(mx + 0.5, my + 0.5, mz + 0.5);
+        Gizmos.arrow(centro.subtract(vx * 0.6, vy * 0.6, vz * 0.6), centro.add(vx, vy, vz), color, 2.5F);
+    }
+
     public static void emitirGizmos() {
         if (!visible || bloques.isEmpty()) {
             return;
@@ -165,21 +247,49 @@ public class Holograma3D {
         int py = client.player.getBlockY();
         int pz = client.player.getBlockZ();
 
+        // Marco exterior cian suave
         AABB cajaTotal = new AABB(
             anclaX + minX - 0.02, anclaY + minY - 0.02, anclaZ + minZ - 0.02,
             anclaX + maxX + 1.02, anclaY + maxY + 1.02, anclaZ + maxZ + 1.02
         );
-        Gizmos.cuboid(cajaTotal, GizmoStyle.stroke(0xCC22D3EE, 2.5F));
+        Gizmos.cuboid(cajaTotal, GizmoStyle.stroke(0x8822D3EE, 2.0F));
 
         for (BloqueHolo b : bloques) {
             int mx = anclaX + b.dx;
             int my = anclaY + b.dy;
             int mz = anclaZ + b.dz;
 
-            if (Math.abs(mx - px) <= 48 && Math.abs(mz - pz) <= 48 && Math.abs(my - py) <= 32) {
+            int distX = Math.abs(mx - px);
+            int distY = Math.abs(my - py);
+            int distZ = Math.abs(mz - pz);
+
+            if (distX <= 48 && distZ <= 48 && distY <= 32) {
                 BlockPos pos = new BlockPos(mx, my, mz);
                 boolean vacio = client.level.getBlockState(pos).isAir();
-                Gizmos.cuboid(pos, 0.002F, vacio ? b.estiloNormal : b.estiloColocado);
+                AABB caja = crearCajaBloque(mx, my, mz, b.tipo);
+                Gizmos.cuboid(caja, vacio ? b.estiloNormal : b.estiloColocado);
+
+                if (vacio) {
+                    // Cruz interna en el cristal para distinguirlo de bloques sólidos
+                    if ("glass".equals(b.tipo)) {
+                        Gizmos.line(new Vec3(mx + 0.15, my + 0.15, mz + 0.15), new Vec3(mx + 0.85, my + 0.85, mz + 0.85), 0xAA7DD3FC, 1.5F);
+                        Gizmos.line(new Vec3(mx + 0.85, my + 0.15, mz + 0.15), new Vec3(mx + 0.15, my + 0.85, mz + 0.85), 0xAA7DD3FC, 1.5F);
+                    }
+
+                    // Flecha direccional para tolvas, pistones, observadores
+                    if (!b.dir.isEmpty()) {
+                        dibujarFlechaDireccion(mx, my, mz, b.dir, b.colorTexto);
+                    }
+
+                    // Nombre flotante cuando estás a menos de 6 bloques del bloque especial
+                    if (!b.etiqueta.isEmpty() && !"glass".equals(b.tipo) && distX <= 6 && distY <= 5 && distZ <= 6) {
+                        Gizmos.billboardText(
+                            b.etiqueta,
+                            new Vec3(mx + 0.5, my + 0.55, mz + 0.5),
+                            Style.forColorAndCentered(b.colorTexto).withScale(0.38F)
+                        );
+                    }
+                }
             }
         }
     }
