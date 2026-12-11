@@ -6,6 +6,7 @@ import com.mojang.blaze3d.platform.InputConstants;
 import net.fabricmc.api.ClientModInitializer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.Component;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.level.Level;
@@ -22,7 +23,7 @@ import java.util.Set;
 
 public class MiXrayClient implements ClientModInitializer {
     public static volatile boolean xrayActivo = false;
-    public static volatile boolean visionNocturnaActiva = false;
+    public static volatile boolean visionNocturnaActiva = true;
     public static final Set<Block> BLOQUES_XRAY_VISIBLES = new HashSet<>();
 
     private static int contadorTicksPos = 0;
@@ -36,7 +37,7 @@ public class MiXrayClient implements ClientModInitializer {
     private static void recargarConfigXray() {
         Set<String> filtrosActivos = new HashSet<>();
         boolean cargarTodosPorDefecto = true;
-        boolean nvPermanente = false;
+        boolean nvPermanente = true;
 
         try {
             File dirJuego = Minecraft.getInstance().gameDirectory;
@@ -95,22 +96,12 @@ public class MiXrayClient implements ClientModInitializer {
         }
     }
 
-    private static void recargarChunksCercanos(Minecraft client) {
-        int cx = client.player.getBlockX() >> 4;
-        int cy = client.player.getBlockY() >> 4;
-        int cz = client.player.getBlockZ() >> 4;
-
-        for (int x = cx - 2; x <= cx + 2; x++) {
-            for (int z = cz - 2; z <= cz + 2; z++) {
-                for (int y = cy - 3; y <= cy + 3; y++) {
-                    client.level.setSectionDirtyWithNeighbors(x, y, z);
-                }
-            }
-        }
-    }
-
     public static void alHacerTick(Minecraft client) {
         if (client.getWindow() == null || client.player == null || client.level == null) return;
+
+        if (visionNocturnaActiva) {
+            client.player.forceAddEffect(new MobEffectInstance(MobEffects.NIGHT_VISION, 300, 0, false, false), null);
+        }
 
         boolean sinMenu = (client.gui != null && client.gui.screen() == null);
         boolean presionandoX = sinMenu && InputConstants.isKeyDown(InputConstants.KEY_X);
@@ -127,9 +118,16 @@ public class MiXrayClient implements ClientModInitializer {
                 client.player.removeEffect(MobEffects.NIGHT_VISION);
             }
 
-            recargarChunksCercanos(client);
-        } else if (visionNocturnaActiva) {
-            client.player.forceAddEffect(new MobEffectInstance(MobEffects.NIGHT_VISION, 300, 0, false, false), null);
+            if (client.gui != null && client.gui.hud != null) {
+                client.gui.hud.setOverlayMessage(
+                    Component.literal(xrayActivo ? "X-Ray: ACTIVADO" : "X-Ray: DESACTIVADO"),
+                    false
+                );
+            }
+
+            if (client.levelExtractor != null) {
+                client.levelExtractor.allChanged();
+            }
         }
 
         // Envío de coordenadas al Launcher por UDP
