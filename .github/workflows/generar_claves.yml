@@ -1,0 +1,36 @@
+name: Generar Claves Privadas (Ejecutar solo en repo privado)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  generar:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - run: pip install cryptography
+
+      - name: Generar Ed25519 y Certificado .pfx sin imprimir en logs
+        run: |
+          New-Item -ItemType Directory -Force -Path salida_claves | Out-Null
+
+          python -c "import os, base64; open('salida_claves/1_ED25519_PRIVATE_KEY.txt','w').write(base64.b64encode(os.urandom(32)).decode())"
+
+          $pwdPlain = -join ((48..57) + (65..90) + (97..122) | Get-Random -Count 24 | ForEach-Object {[char]$_})
+          Set-Content -Path salida_claves/3_CERT_PASSWORD.txt -Value $pwdPlain -NoNewline
+
+          $cert = New-SelfSignedCertificate -Type CodeSigningCert -Subject "CN=JLauncher" -CertStoreLocation Cert:\CurrentUser\My -NotAfter (Get-Date).AddYears(5)
+          $secPwd = ConvertTo-SecureString -String $pwdPlain -Force -AsPlainText
+          Export-PfxCertificate -Cert $cert -FilePath temp.pfx -Password $secPwd | Out-Null
+          [Convert]::ToBase64String([IO.File]::ReadAllBytes("temp.pfx")) | Set-Content -Path salida_claves/2_CERT_PFX_B64.txt -NoNewline
+          Remove-Item temp.pfx -Force
+
+      - name: Subir archivo privado para copiar a Secrets
+        uses: actions/upload-artifact@v4
+        with:
+          name: claves-para-secrets
+          path: salida_claves/
+          retention-days: 1
