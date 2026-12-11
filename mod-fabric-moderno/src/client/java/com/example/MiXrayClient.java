@@ -26,7 +26,6 @@ public class MiXrayClient implements ClientModInitializer {
     public static final Set<Block> BLOQUES_XRAY_VISIBLES = new HashSet<>();
 
     private static int contadorTicksPos = 0;
-    private static int codigoTeclaX = -1;
 
     @Override
     public void onInitializeClient() {
@@ -113,13 +112,9 @@ public class MiXrayClient implements ClientModInitializer {
     public static void alHacerTick(Minecraft client) {
         if (client.getWindow() == null || client.player == null || client.level == null) return;
 
-        // X-Ray: solo activo mientras mantienes presionada la tecla X jugando
-        if (codigoTeclaX == -1) {
-            codigoTeclaX = InputConstants.getKey("key.keyboard.x").getValue();
-        }
+        boolean sinMenu = (client.gui != null && client.gui.screen() == null);
+        boolean presionandoX = sinMenu && InputConstants.isKeyDown(InputConstants.KEY_X);
 
-        boolean presionandoX = (client.mouseHandler != null && client.mouseHandler.isMouseGrabbed())
-                && InputConstants.isKeyDown(codigoTeclaX);
         if (presionandoX != xrayActivo) {
             if (presionandoX) {
                 recargarConfigXray();
