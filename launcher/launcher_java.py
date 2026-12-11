@@ -383,6 +383,7 @@ class MiMinecraftLauncherJava:
         else:
             self.root.attributes("-alpha", 1.0)
             self.root.attributes("-topmost", self.var_topmost.get())
+
     def crear_interfaz(self):
         self.barra_sup = ttk.Frame(self.root, style="Main.TFrame", padding=(10, 5, 10, 2))
         self.barra_sup.pack(fill=tk.X)
@@ -1070,6 +1071,16 @@ class MiMinecraftLauncherJava:
 
     def establecer_maximo_progreso(self, maximo):
         self.root.after(0, lambda: self.barra_progreso.config(maximum=maximo))
+
+    def abrir_carpeta_mods(self):
+        version = self.combo_version.get().strip() or "26.3"
+        dir_inst = self.obtener_dir_instancia()
+        ruta_mods_ver = os.path.join(dir_inst, "mods", version)
+        os.makedirs(ruta_mods_ver, exist_ok=True)
+        if os.name == 'nt':
+            os.startfile(ruta_mods_ver)
+        else:
+            subprocess.Popen(["xdg-open", ruta_mods_ver])
 
     def iniciar_proceso_juego(self):
         usuario = self.entrada_usuario.get().strip()
