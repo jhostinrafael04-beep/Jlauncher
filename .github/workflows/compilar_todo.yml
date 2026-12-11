@@ -83,6 +83,8 @@ jobs:
             --assume-yes-for-downloads `
             --windows-console-mode=disable `
             --enable-plugin=tk-inter `
+            --include-package-data=minecraft_launcher_lib `
+            --include-package-data=certifi `
             --windows-icon-from-ico=icono.ico `
             --include-data-files=icono.ico=icono.ico `
             --output-dir=dist `
@@ -185,6 +187,8 @@ jobs:
             --assume-yes-for-downloads `
             --windows-console-mode=disable `
             --enable-plugin=tk-inter `
+            --include-package-data=minecraft_launcher_lib `
+            --include-package-data=certifi `
             --windows-icon-from-ico=icono.ico `
             --include-data-files=icono.ico=icono.ico `
             --output-dir=dist `
