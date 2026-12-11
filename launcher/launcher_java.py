@@ -690,7 +690,7 @@ class MiMinecraftLauncherJava:
                 puerto_holograma=25600
             )
             self.combo_version.bind("<<ComboboxSelected>>", lambda e: self.panel_granjas.actualizar_por_version(), add="+")
-            def alternar_mini_radar(self):
+    def alternar_mini_radar(self):
         if not ES_PRIVADA:
             return
         self.modo_mini = not self.modo_mini
