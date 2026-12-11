@@ -1,5 +1,7 @@
 import os
 import sys
+import threading
+import time
 import tkinter as tk
 from tkinter import messagebox
 
@@ -17,25 +19,31 @@ def _error_fatal(mensaje: str):
 
 
 def main():
+    # 1. Integridad local del .exe (siempre, con o sin internet)
     try:
         seguridad.verificar_integridad_exe()
     except seguridad.SecurityError as e:
         _error_fatal(f"Integridad del ejecutable comprometida:\n{e}")
 
     token = updater.obtener_token() if hasattr(updater, "obtener_token") else None
+
+    # 2. Primera vez exige internet; siguientes veces permite offline si el sello DPAPI es válido
     try:
-        seguridad.verificar_estado_remoto(token=token)
+        verificado_online = seguridad.verificar_clave_o_offline(updater, token=token)
     except seguridad.SecurityError as e:
         _error_fatal(str(e))
 
-    # Reemplazar actualizador y validar JUGAR + JARs descargados sin tocar updater.py ni launcher_java.py
+    estado_sesion = {"online": verificado_online}
+
+    # 3. Actualizador seguro sin tocar updater.py
     updater.iniciar_actualizacion = lambda app: seguridad.ejecutar_actualizacion_segura(app, updater)
 
+    # 4. Revalidar antes de pulsar JUGAR
     jugar_orig = launcher_java.MiMinecraftLauncherJava.iniciar_proceso_juego
     def iniciar_proceso_seguro(self):
         try:
             seguridad.verificar_integridad_exe()
-            seguridad.verificar_estado_remoto(token=token)
+            estado_sesion["online"] = seguridad.verificar_clave_o_offline(updater, token=token)
         except seguridad.SecurityError as e:
             self.boton_jugar.config(state=tk.DISABLED)
             messagebox.showerror("Launcher bloqueado", str(e), parent=self.root)
@@ -43,7 +51,7 @@ def main():
         return jugar_orig(self)
     launcher_java.MiMinecraftLauncherJava.iniciar_proceso_juego = iniciar_proceso_seguro
 
-    # Validar mixray-*.jar descargado contra manifest.sig
+    # 5. Validar mixray-*.jar descargado contra manifest.sig
     mixray_orig = launcher_java.MiMinecraftLauncherJava.sincronizar_mixray_desde_release
     def mixray_seguro(self, dir_instancia, version_base, cargador="Fabric"):
         mixray_orig(self, dir_instancia, version_base, cargador)
@@ -55,7 +63,30 @@ def main():
     launcher_java.MiMinecraftLauncherJava.sincronizar_mixray_desde_release = mixray_seguro
 
     ventana = tk.Tk()
-    launcher_java.MiMinecraftLauncherJava(ventana)
+    app = launcher_java.MiMinecraftLauncherJava(ventana)
+
+    # 6. Si abrió offline, vigilar en segundo plano por si vuelve el internet y verificar con GitHub
+    if not estado_sesion["online"]:
+        app.actualizar_estado("Modo sin conexión (Solo un jugador)")
+
+        def _vigilar_reconexion():
+            while not estado_sesion["online"]:
+                time.sleep(20)
+                try:
+                    if seguridad.verificar_clave_o_offline(updater, token=token):
+                        estado_sesion["online"] = True
+                        ventana.after(0, lambda: app.actualizar_estado("Licencia verificada en línea"))
+                        break
+                except seguridad.SecurityError as err:
+                    def _bloquear(msg=str(err)):
+                        app.boton_jugar.config(state=tk.DISABLED)
+                        messagebox.showerror("Launcher bloqueado", msg, parent=ventana)
+                        ventana.destroy()
+                    ventana.after(0, _bloquear)
+                    break
+
+        threading.Thread(target=_vigilar_reconexion, daemon=True).start()
+
     ventana.mainloop()
 
 
