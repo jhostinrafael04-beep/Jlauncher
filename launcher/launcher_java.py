@@ -383,7 +383,7 @@ class MiMinecraftLauncherJava:
         else:
             self.root.attributes("-alpha", 1.0)
             self.root.attributes("-topmost", self.var_topmost.get())
-            def crear_interfaz(self):
+    def crear_interfaz(self):
         self.barra_sup = ttk.Frame(self.root, style="Main.TFrame", padding=(10, 5, 10, 2))
         self.barra_sup.pack(fill=tk.X)
         
