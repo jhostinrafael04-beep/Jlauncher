@@ -23,3 +23,15 @@ Instalación de dependencias del launcher:
 
 ```bash
 pip install -r launcher/requirements.txt
+```
+
+Ejecución en modo desarrollo:
+
+```bash
+python launcher/iniciar_seguro.py
+```
+
+## Compilación y control remoto
+
+* Las compilaciones oficiales se generan automáticamente mediante **GitHub Actions** (`.github/workflows/compilar_todo.yml`) usando **Nuitka** y firma digital.
+* El estado de acceso remoto se gestiona desde `estado.json`, firmado automáticamente con **Ed25519** por `.github/workflows/firmar_estado.yml`.
