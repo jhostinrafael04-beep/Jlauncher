@@ -30,39 +30,14 @@ jobs:
         with:
           python-version: '3.11'
 
-      - name: Instalar dependencias y PyInstaller
+      - name: Instalar dependencias, PyInstaller y Pillow (para iconos)
         run: |
           pip install -r launcher/requirements.txt
-          pip install pyinstaller
+          pip install pyinstaller pillow
 
-      - name: Generar icono .ico propio
+      - name: Convertir logo.png a icono.ico automáticamente
         run: |
-          python -c '
-          import struct
-          w, h = 32, 32
-          pixels = bytearray()
-          for y in range(h):
-              for x in range(w):
-                  borde = (x < 2 or x >= 30 or y < 2 or y >= 30)
-                  if borde:
-                      r, g, b, a = 15, 23, 42, 255
-                  elif y >= 22:
-                      shade = 15 if (x + y) % 3 == 0 else 0
-                      r, g, b, a = 34 + shade, 197 - shade, 94, 255
-                  else:
-                      diam = (12 <= x <= 19 and 9 <= y <= 16 and (x + y) % 2 == 0)
-                      if diam:
-                          r, g, b, a = 56, 189, 248, 255
-                      else:
-                          shade = 10 if (x * 3 + y) % 4 == 0 else 0
-                          r, g, b, a = 120 - shade, 82 - shade, 54 - shade, 255
-                  pixels.extend((b, g, r, a))
-          bmp_hdr = struct.pack("<IIIHHIIIIII", 40, w, h * 2, 1, 32, 0, len(pixels), 0, 0, 0, 0)
-          and_mask = b"\x00" * (w * h // 8)
-          ico_hdr = struct.pack("<HHH", 0, 1, 1)
-          ico_dir = struct.pack("<BBBBHHII", w, h, 0, 0, 1, 32, len(bmp_hdr) + len(pixels) + len(and_mask), 22)
-          open("launcher/icono.ico", "wb").write(ico_hdr + ico_dir + bmp_hdr + pixels + and_mask)
-          '
+          python -c "from PIL import Image; img = Image.open('logo.png'); img.save('icono.ico', format='ICO', sizes=[(256,256), (128,128), (64,64), (32,32), (16,16)])"
 
       - name: Generar ejecutable JLauncher.exe (Privado)
         env:
@@ -76,7 +51,7 @@ jobs:
           EXE_NOMBRE = 'JLauncher.exe'
           TITULO = 'JLauncher Pro - Minecraft Java'
           "@ | Set-Content -Path launcher/edicion.py -Encoding utf8
-          pyinstaller --onefile --windowed --paths launcher --icon launcher/icono.ico --name "JLauncher" launcher/launcher_java.py
+          pyinstaller --onefile --windowed --paths launcher --icon icono.ico --name "JLauncher" launcher/launcher_java.py
 
       - name: Publicar JLauncher.exe en Release
         uses: softprops/action-gh-release@v2
@@ -98,35 +73,14 @@ jobs:
         with:
           python-version: '3.11'
 
-      - name: Instalar dependencias y PyInstaller
+      - name: Instalar dependencias, PyInstaller y Pillow (para iconos)
         run: |
           pip install -r launcher/requirements.txt
-          pip install pyinstaller
+          pip install pyinstaller pillow
 
-      - name: Generar icono .ico propio
+      - name: Convertir logo.png a icono.ico automáticamente
         run: |
-          python -c '
-          import struct
-          w, h = 32, 32
-          pixels = bytearray()
-          for y in range(h):
-              for x in range(w):
-                  borde = (x < 2 or x >= 30 or y < 2 or y >= 30)
-                  if borde:
-                      r, g, b, a = 15, 23, 42, 255
-                  elif y >= 22:
-                      shade = 15 if (x + y) % 3 == 0 else 0
-                      r, g, b, a = 34 + shade, 197 - shade, 94, 255
-                  else:
-                      shade = 10 if (x * 3 + y) % 4 == 0 else 0
-                      r, g, b, a = 120 - shade, 82 - shade, 54 - shade, 255
-                  pixels.extend((b, g, r, a))
-          bmp_hdr = struct.pack("<IIIHHIIIIII", 40, w, h * 2, 1, 32, 0, len(pixels), 0, 0, 0, 0)
-          and_mask = b"\x00" * (w * h // 8)
-          ico_hdr = struct.pack("<HHH", 0, 1, 1)
-          ico_dir = struct.pack("<BBBBHHII", w, h, 0, 0, 1, 32, len(bmp_hdr) + len(pixels) + len(and_mask), 22)
-          open("launcher/icono.ico", "wb").write(ico_hdr + ico_dir + bmp_hdr + pixels + and_mask)
-          '
+          python -c "from PIL import Image; img = Image.open('logo.png'); img.save('icono.ico', format='ICO', sizes=[(256,256), (128,128), (64,64), (32,32), (16,16)])"
 
       - name: Generar ejecutable JLauncher-Amigos.exe
         env:
@@ -140,7 +94,7 @@ jobs:
           EXE_NOMBRE = 'JLauncher-Amigos.exe'
           TITULO = 'JLauncher - Minecraft Java'
           "@ | Set-Content -Path launcher/edicion.py -Encoding utf8
-          pyinstaller --onefile --windowed --paths launcher --icon launcher/icono.ico --name "JLauncher-Amigos" launcher/launcher_java.py
+          pyinstaller --onefile --windowed --paths launcher --icon icono.ico --name "JLauncher-Amigos" launcher/launcher_java.py
 
       - name: Publicar JLauncher-Amigos en su Repo Privado
         uses: softprops/action-gh-release@v2
@@ -330,43 +284,6 @@ jobs:
           files: |
             mod-fabric-moderno/build/libs/*.jar
             !mod-fabric-moderno/build/libs/*-sources.jar
-
-      - name: Avisar qué cambió si falla la compilación
-        if: failure()
-        env:
-          GH_TOKEN: ${{ github.token }}
-          MC_VER: ${{ matrix.mc }}
-        run: |
-          python3 - << 'EOF'
-          import os, subprocess
-
-          mc = os.environ["MC_VER"]
-          lineas_error = []
-          if os.path.exists("build_moderno.log"):
-              with open("build_moderno.log", "r", encoding="utf-8", errors="ignore") as f:
-                  for linea in f:
-                      low = linea.lower()
-                      if any(p in low for p in ("error:", "cannot find symbol", "incompatible types", "mixin", "failed to", "exception", "caused by", "what went wrong")):
-                          lineas_error.append(linea.rstrip())
-
-          resumen = "\n".join(lineas_error[:25]) or "Revisa el registro completo en la pestaña Actions."
-          titulo = f"[Auto] Error al compilar MiXray para Minecraft {mc}"
-          cuerpo = (
-              f"El compilador automático falló al intentar adaptar **MiXray** a **Minecraft {mc}**.\n\n"
-              f"### Qué cambió / errores detectados:\n```text\n{resumen}\n```\n\n"
-              f"Copia este mensaje en el chat para corregir la clase o versión de Fabric Loom afectada."
-          )
-
-          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as s:
-              s.write(f"## ⚠️ {titulo}\n```text\n{resumen}\n```\n")
-
-          check = subprocess.run(
-              ["gh", "issue", "list", "--state", "open", "--search", f'"{titulo}" in:title', "--json", "number"],
-              capture_output=True, text=True
-          )
-          if check.returncode == 0 and check.stdout.strip() in ("[]", ""):
-              subprocess.run(["gh", "issue", "create", "--title", titulo, "--body", cuerpo], check=False)
-          EOF
 
   compilar-mod-forge:
     if: github.event_name != 'schedule'
