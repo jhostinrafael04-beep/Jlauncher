@@ -7,7 +7,7 @@ import com.google.gson.JsonParser;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.fabricmc.api.ClientModInitializer;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.LevelRenderer;
+import net.minecraft.client.renderer.debug.DebugRenderer;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
@@ -36,7 +36,7 @@ public class MiXrayClient implements ClientModInitializer {
     public static class BloqueHolo {
         public final int dx, dy, dz;
         public final String tipo, dir;
-        public final float r, g, b;
+        public final float r, g, b, a;
 
         public BloqueHolo(int dx, int dy, int dz, String tipo, String dir) {
             this.dx = dx;
@@ -45,27 +45,18 @@ public class MiXrayClient implements ClientModInitializer {
             this.tipo = tipo;
             this.dir = dir;
 
-            // Colores estilo Litematica por tipo de bloque
-            float cr = 0.5f, cg = 0.8f, cb = 1.0f;
-            if ("water".equals(tipo)) { cr = 0.17f; cg = 0.42f; cb = 1.0f; }
-            else if ("bed".equals(tipo)) { cr = 0.88f; cg = 0.24f; cb = 0.32f; }
-            else if ("dirt".equals(tipo)) { cr = 0.49f; cg = 0.33f; cb = 0.20f; }
-            else if ("glass".equals(tipo)) { cr = 0.40f; cg = 0.84f; cb = 0.96f; }
-            else if ("hopper".equals(tipo)) { cr = 0.32f; cg = 0.35f; cb = 0.40f; }
-            else if ("chest".equals(tipo)) { cr = 0.79f; cg = 0.55f; cb = 0.23f; }
-            else if ("trapdoor".equals(tipo)) { cr = 0.61f; cg = 0.42f; cb = 0.23f; }
-            else if ("leaves".equals(tipo)) { cr = 0.23f; cg = 0.56f; cb = 0.24f; }
-            else if ("piston".equals(tipo)) { cr = 0.60f; cg = 0.60f; cb = 0.60f; }
-            else if ("observer".equals(tipo)) { cr = 0.24f; cg = 0.25f; cb = 0.28f; }
-            else if ("redstone".equals(tipo)) { cr = 0.94f; cg = 0.14f; cb = 0.24f; }
-            else if ("mob_spot".equals(tipo)) { cr = 0.66f; cg = 0.33f; cb = 0.97f; }
-            else if ("magma".equals(tipo)) { cr = 0.72f; cg = 0.23f; cb = 0.0f; }
-            else if ("campfire".equals(tipo)) { cr = 1.0f; cg = 0.62f; cb = 0.11f; }
-            else if ("solid".equals(tipo)) { cr = 0.5f; cg = 0.6f; cb = 0.7f; }
+            // Colores tipo Litematica translúcidos (R, G, B, Opacidad)
+            float cr = 0.4f, cg = 0.8f, cb = 1.0f, ca = 0.35f;
+            if ("water".equals(tipo)) { cr = 0.1f; cg = 0.4f; cb = 1.0f; ca = 0.4f; }
+            else if ("bed".equals(tipo)) { cr = 0.9f; cg = 0.2f; cb = 0.3f; ca = 0.5f; }
+            else if ("glass".equals(tipo)) { cr = 0.5f; cg = 0.9f; cb = 1.0f; ca = 0.25f; }
+            else if ("hopper".equals(tipo) || "chest".equals(tipo)) { cr = 0.8f; cg = 0.5f; cb = 0.2f; ca = 0.4f; }
+            else if ("magma".equals(tipo) || "lava".equals(tipo)) { cr = 1.0f; cg = 0.3f; cb = 0.0f; ca = 0.4f; }
 
             this.r = cr;
             this.g = cg;
             this.b = cb;
+            this.a = ca;
         }
     }
 
@@ -137,39 +128,30 @@ public class MiXrayClient implements ClientModInitializer {
         hilo.start();
     }
 
-    // Método que dibuja las cajas de alambre 3D en la pantalla del juego
-    public static void renderizarHolograma3D(double camX, double camY, double camZ) {
-        if (!hologramaVisible || bloquesHolograma.isEmpty()) return;
+    private static void proyectarHologramaCajas(Minecraft client) {
+        if (!hologramaVisible || bloquesHolograma.isEmpty() || client.level == null || client.player == null) {
+            return;
+        }
 
-        Minecraft mc = Minecraft.getInstance();
-        if (mc.level == null || mc.player == null) return;
-
-        // Renderiza cada bloque del holograma como una caja contorneada flotante
+        // Renderiza las cajas geométricas estilo Litematica en un radio de 32 bloques alrededor tuyo
         for (BloqueHolo b : bloquesHolograma) {
             int mundoX = anclaX + b.dx;
             int mundoY = anclaY + b.dy;
             int mundoZ = anclaZ + b.dz;
 
-            // Rango de renderizado de 48 bloques alrededor del jugador para optimizar FPS
-            if (Math.abs(mundoX - mc.player.getBlockX()) > 48 ||
-                Math.abs(mundoZ - mc.player.getBlockZ()) > 48 ||
-                Math.abs(mundoY - mc.player.getBlockY()) > 30) {
-                continue;
+            if (Math.abs(mundoX - client.player.getBlockX()) <= 32 &&
+                Math.abs(mundoZ - client.player.getBlockZ()) <= 32 &&
+                Math.abs(mundoY - client.player.getBlockY()) <= 20) {
+
+                AABB box = new AABB(mundoX, mundoY, mundoZ, mundoX + 1.0, mundoY + 1.0, mundoZ + 1.0);
+                
+                // Utiliza el renderizador nativo seguro de Minecraft para cajas translúcidas
+                DebugRenderer.renderFilledBox(
+                    net.minecraft.client.Minecraft.getInstance().gameRenderer.getMainCamera(),
+                    net.minecraft.client.renderer.RenderType.lines(),
+                    box, b.r, b.g, b.b, b.a
+                );
             }
-
-            // Coordenadas relativas a la cámara del cliente
-            double rx = mundoX - camX;
-            double ry = mundoY - camY;
-            double rz = mundoZ - camZ;
-
-            AABB box = new AABB(rx, ry, rz, rx + 1.0, ry + 1.0, rz + 1.0);
-            
-            // Dibuja la caja wireframe con el color del bloque
-            LevelRenderer.renderLineBox(
-                new com.mojang.blaze3d.vertex.PoseStack(),
-                mc.renderBuffers().bufferSource().getBuffer(net.minecraft.client.renderer.RenderType.lines()),
-                box, b.r, b.g, b.b, 0.85f
-            );
         }
     }
 
@@ -179,6 +161,9 @@ public class MiXrayClient implements ClientModInitializer {
         if (visionNocturnaActiva) {
             client.player.forceAddEffect(new MobEffectInstance(MobEffects.NIGHT_VISION, 300, 0, false, false), null);
         }
+
+        // Dibuja las cajas en cada tick del cliente
+        proyectarHologramaCajas(client);
 
         if (codigoTeclaX == -1) {
             codigoTeclaX = InputConstants.getKey("key.keyboard.x").getValue();
