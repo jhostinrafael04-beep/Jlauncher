@@ -4,11 +4,26 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.QuadInstance;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.block.BlockStateModelSet;
+import net.minecraft.client.renderer.block.dispatch.BlockStateModel;
+import net.minecraft.client.renderer.block.dispatch.BlockStateModelPart;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
+import net.minecraft.client.renderer.state.level.LevelRenderState;
+import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.client.resources.model.geometry.BakedQuad;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.gizmos.GizmoStyle;
 import net.minecraft.gizmos.Gizmos;
 import net.minecraft.gizmos.TextGizmo.Style;
+import net.minecraft.util.LightCoordsUtil;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
@@ -26,7 +41,9 @@ public class Holograma3D {
         public final String tipo, dir;
         public final String etiqueta;
         public final int colorTexto;
-        public final GizmoStyle estiloNormal;
+        public final int colorTextura;
+        public final BlockState estadoBloque;
+        public final GizmoStyle estiloBorde;
         public final GizmoStyle estiloColocado;
 
         public BloqueHolo(int dx, int dy, int dz, String tipo, String dir) {
@@ -36,93 +53,110 @@ public class Holograma3D {
             this.tipo = tipo;
             this.dir = dir;
 
-            // Por defecto (solid): borde blanco nítido y relleno casi invisible para no tapar el interior
-            int stroke = 0xB8E2E8F0;
-            int fill = 0x10CBD5E1;
+            BlockState estado = Blocks.STONE_BRICKS.defaultBlockState();
+            int texTint = 0x7ADCF2FF; // Textura real al ~48% opacidad con ligero tinte plano azulado
+            int stroke = 0x667DD3FC;
             String label = "";
             int textCol = 0xFFFFFFFF;
 
             if ("water".equals(tipo)) {
-                stroke = 0xEE2563EB;
-                fill = 0x441D4ED8;
+                estado = Blocks.BLUE_STAINED_GLASS.defaultBlockState();
+                texTint = 0x8C93C5FD;
+                stroke = 0xAA3B82F6;
                 label = "AGUA";
                 textCol = 0xFF60A5FA;
             } else if ("glass".equals(tipo)) {
-                stroke = 0xCC38BDF8;
-                fill = 0x0C38BDF8;
+                estado = Blocks.GLASS.defaultBlockState();
+                texTint = 0x70E0F7FF;
+                stroke = 0x8838BDF8;
                 label = "CRISTAL";
                 textCol = 0xFF7DD3FC;
             } else if ("bed".equals(tipo)) {
-                stroke = 0xEEEF4444;
-                fill = 0x48DC2626;
+                estado = Blocks.RED_WOOL.defaultBlockState();
+                texTint = 0x99FFFFFF;
+                stroke = 0xCCEF4444;
                 label = "CAMA";
                 textCol = 0xFFFCA5A5;
             } else if ("dirt".equals(tipo)) {
-                stroke = 0xCCA16207;
-                fill = 0x35854D0E;
+                estado = Blocks.DIRT.defaultBlockState();
+                texTint = 0x88FFFFFF;
+                stroke = 0x77A16207;
                 label = "TIERRA";
                 textCol = 0xFFFDE047;
             } else if ("hopper".equals(tipo)) {
-                stroke = 0xEE94A3B8;
-                fill = 0x48475569;
+                estado = Blocks.HOPPER.defaultBlockState();
+                texTint = 0x99FFFFFF;
+                stroke = 0xAA94A3B8;
                 label = "TOLVA";
                 textCol = 0xFFE2E8F0;
             } else if ("chest".equals(tipo)) {
-                stroke = 0xEEF59E0B;
-                fill = 0x44D97706;
+                estado = Blocks.BARREL.defaultBlockState();
+                texTint = 0x99FFE8B3;
+                stroke = 0xCCF59E0B;
                 label = "COFRE";
                 textCol = 0xFFFCD34D;
             } else if ("trapdoor".equals(tipo)) {
-                stroke = 0xEEEAB308;
-                fill = 0x3CCA8A04;
+                estado = Blocks.OAK_TRAPDOOR.defaultBlockState();
+                texTint = 0x94FFFFFF;
+                stroke = 0xAAEAB308;
                 label = "TRAMPILLA";
                 textCol = 0xFFFEF08A;
             } else if ("leaves".equals(tipo)) {
-                stroke = 0xCC22C55E;
-                fill = 0x2416A34A;
+                estado = Blocks.OAK_LEAVES.defaultBlockState();
+                texTint = 0x846EE787;
+                stroke = 0x8822C55E;
                 label = "HOJAS";
                 textCol = 0xFF86EFAC;
             } else if ("piston".equals(tipo)) {
-                stroke = 0xEEE2E8F0;
-                fill = 0x3894A3B8;
+                estado = Blocks.PISTON.defaultBlockState();
+                texTint = 0x94FFFFFF;
+                stroke = 0xAAE2E8F0;
                 label = "PISTON";
                 textCol = 0xFFFFFFFF;
             } else if ("observer".equals(tipo)) {
-                stroke = 0xEE64748B;
-                fill = 0x45334155;
+                estado = Blocks.OBSERVER.defaultBlockState();
+                texTint = 0x94FFFFFF;
+                stroke = 0xAA64748B;
                 label = "OBS";
                 textCol = 0xFFCBD5E1;
             } else if ("redstone".equals(tipo)) {
-                stroke = 0xEEF43F5E;
-                fill = 0x45E11D48;
+                estado = Blocks.REDSTONE_BLOCK.defaultBlockState();
+                texTint = 0x8CFFFFFF;
+                stroke = 0xCCF43F5E;
                 label = "REDSTONE";
                 textCol = 0xFFFDA4AF;
             } else if ("mob_spot".equals(tipo)) {
-                stroke = 0xEEA855F7;
-                fill = 0x3C9333EA;
+                estado = Blocks.PURPLE_STAINED_GLASS.defaultBlockState();
+                texTint = 0x80E9D5FF;
+                stroke = 0xAAA855F7;
                 label = "MOBS";
                 textCol = 0xFFD8B4FE;
             } else if ("magma".equals(tipo)) {
-                stroke = 0xEEF97316;
-                fill = 0x48EA580C;
+                estado = Blocks.MAGMA_BLOCK.defaultBlockState();
+                texTint = 0x96FFFFFF;
+                stroke = 0xCCF97316;
                 label = "MAGMA";
                 textCol = 0xFFFDBA74;
             } else if ("lava".equals(tipo)) {
-                stroke = 0xEEFB923C;
-                fill = 0x52EA580C;
+                estado = Blocks.ORANGE_STAINED_GLASS.defaultBlockState();
+                texTint = 0x96FED7AA;
+                stroke = 0xCCFB923C;
                 label = "LAVA";
                 textCol = 0xFFFED7AA;
             } else if ("campfire".equals(tipo)) {
-                stroke = 0xEEFACC15;
-                fill = 0x45EAB308;
+                estado = Blocks.CAMPFIRE.defaultBlockState();
+                texTint = 0x99FFFFFF;
+                stroke = 0xCCFACC15;
                 label = "FOGATA";
                 textCol = 0xFFFEF08A;
             }
 
+            this.estadoBloque = estado;
+            this.colorTextura = texTint;
             this.etiqueta = label;
             this.colorTexto = textCol;
-            this.estiloNormal = GizmoStyle.strokeAndFill(stroke, 2.0F, fill);
-            this.estiloColocado = GizmoStyle.stroke(0x4022C55E, 1.0F);
+            this.estiloBorde = GizmoStyle.stroke(stroke, 1.3F);
+            this.estiloColocado = GizmoStyle.stroke(0x3822C55E, 1.0F);
         }
     }
 
@@ -194,29 +228,82 @@ public class Holograma3D {
         hilo.start();
     }
 
-    private static AABB crearCajaBloque(int mx, int my, int mz, String tipo) {
+    // Dibuja los modelos reales de Minecraft en modo fantasma semitransparente
+    public static void emitirBloquesTexturizados(PoseStack poseStack, SubmitNodeCollector collector, LevelRenderState levelState) {
+        if (!visible || bloques.isEmpty() || levelState == null || levelState.cameraRenderState == null || levelState.cameraRenderState.pos == null) {
+            return;
+        }
+        Minecraft client = Minecraft.getInstance();
+        if (client.level == null || client.player == null) {
+            return;
+        }
+
+        BlockStateModelSet modelSet = client.getModelManager().getBlockStateModelSet();
+        Vec3 camPos = levelState.cameraRenderState.pos;
+        int px = client.player.getBlockX();
+        int py = client.player.getBlockY();
+        int pz = client.player.getBlockZ();
+        RandomSource random = RandomSource.create(42L);
+
+        for (BloqueHolo b : bloques) {
+            int mx = anclaX + b.dx;
+            int my = anclaY + b.dy;
+            int mz = anclaZ + b.dz;
+
+            if (Math.abs(mx - px) > 40 || Math.abs(mz - pz) > 40 || Math.abs(my - py) > 28) {
+                continue;
+            }
+            if (!client.level.getBlockState(new BlockPos(mx, my, mz)).isAir()) {
+                continue;
+            }
+
+            BlockStateModel modelo = modelSet.get(b.estadoBloque);
+            List<BlockStateModelPart> partes = new ArrayList<>();
+            modelo.collectParts(random, partes);
+            if (partes.isEmpty()) {
+                continue;
+            }
+
+            poseStack.pushPose();
+            poseStack.translate(mx - camPos.x + 0.01, my - camPos.y + 0.01, mz - camPos.z + 0.01);
+            if ("bed".equals(b.tipo)) {
+                poseStack.scale(0.98F, 0.54F, 0.98F);
+            } else if ("redstone".equals(b.tipo)) {
+                poseStack.scale(0.84F, 0.20F, 0.84F);
+            } else {
+                poseStack.scale(0.98F, 0.98F, 0.98F);
+            }
+
+            final int tint = b.colorTextura;
+            collector.submitCustomGeometry(poseStack, RenderTypes.translucentMovingBlock(), (pose, buffer) -> {
+                QuadInstance qi = new QuadInstance();
+                qi.setColor(tint);
+                qi.setLightCoords(LightCoordsUtil.FULL_BRIGHT);
+                qi.setOverlayCoords(OverlayTexture.NO_OVERLAY);
+
+                for (BlockStateModelPart part : partes) {
+                    for (BakedQuad quad : part.getQuads(null)) {
+                        buffer.putBakedQuad(pose, quad, qi);
+                    }
+                    for (Direction dir : Direction.values()) {
+                        for (BakedQuad quad : part.getQuads(dir)) {
+                            buffer.putBakedQuad(pose, quad, qi);
+                        }
+                    }
+                }
+            });
+            poseStack.popPose();
+        }
+    }
+
+    private static AABB crearCajaBorde(int mx, int my, int mz, String tipo) {
         if ("bed".equals(tipo)) {
-            return new AABB(mx + 0.04, my + 0.02, mz + 0.04, mx + 0.96, my + 0.56, mz + 0.96);
+            return new AABB(mx + 0.01, my + 0.01, mz + 0.01, mx + 0.99, my + 0.55, mz + 0.99);
         }
-        if ("trapdoor".equals(tipo)) {
-            return new AABB(mx + 0.04, my + 0.02, mz + 0.04, mx + 0.96, my + 0.20, mz + 0.96);
+        if ("trapdoor".equals(tipo) || "redstone".equals(tipo)) {
+            return new AABB(mx + 0.01, my + 0.01, mz + 0.01, mx + 0.99, my + 0.21, mz + 0.99);
         }
-        if ("redstone".equals(tipo)) {
-            return new AABB(mx + 0.12, my + 0.02, mz + 0.12, mx + 0.88, my + 0.20, mz + 0.88);
-        }
-        if ("campfire".equals(tipo)) {
-            return new AABB(mx + 0.06, my + 0.02, mz + 0.06, mx + 0.94, my + 0.44, mz + 0.94);
-        }
-        if ("chest".equals(tipo)) {
-            return new AABB(mx + 0.07, my + 0.01, mz + 0.07, mx + 0.93, my + 0.88, mz + 0.93);
-        }
-        if ("hopper".equals(tipo)) {
-            return new AABB(mx + 0.12, my + 0.10, mz + 0.12, mx + 0.88, my + 0.96, mz + 0.88);
-        }
-        if ("water".equals(tipo)) {
-            return new AABB(mx + 0.03, my + 0.02, mz + 0.03, mx + 0.97, my + 0.88, mz + 0.97);
-        }
-        return new AABB(mx + 0.035, my + 0.035, mz + 0.035, mx + 0.965, my + 0.965, mz + 0.965);
+        return new AABB(mx + 0.01, my + 0.01, mz + 0.01, mx + 0.99, my + 0.99, mz + 0.99);
     }
 
     private static void dibujarFlechaDireccion(int mx, int my, int mz, String dir, int color) {
@@ -234,6 +321,7 @@ public class Holograma3D {
         Gizmos.arrow(centro.subtract(vx * 0.6, vy * 0.6, vz * 0.6), centro.add(vx, vy, vz), color, 2.5F);
     }
 
+    // Dibuja los bordes nítidos estilo Litematica + flechas + etiquetas al acercarse
     public static void emitirGizmos() {
         if (!visible || bloques.isEmpty()) {
             return;
@@ -247,12 +335,11 @@ public class Holograma3D {
         int py = client.player.getBlockY();
         int pz = client.player.getBlockZ();
 
-        // Marco exterior cian suave
         AABB cajaTotal = new AABB(
             anclaX + minX - 0.02, anclaY + minY - 0.02, anclaZ + minZ - 0.02,
             anclaX + maxX + 1.02, anclaY + maxY + 1.02, anclaZ + maxZ + 1.02
         );
-        Gizmos.cuboid(cajaTotal, GizmoStyle.stroke(0x8822D3EE, 2.0F));
+        Gizmos.cuboid(cajaTotal, GizmoStyle.stroke(0x9922D3EE, 2.0F));
 
         for (BloqueHolo b : bloques) {
             int mx = anclaX + b.dx;
@@ -263,30 +350,20 @@ public class Holograma3D {
             int distY = Math.abs(my - py);
             int distZ = Math.abs(mz - pz);
 
-            if (distX <= 48 && distZ <= 48 && distY <= 32) {
+            if (distX <= 40 && distZ <= 40 && distY <= 28) {
                 BlockPos pos = new BlockPos(mx, my, mz);
                 boolean vacio = client.level.getBlockState(pos).isAir();
-                AABB caja = crearCajaBloque(mx, my, mz, b.tipo);
-                Gizmos.cuboid(caja, vacio ? b.estiloNormal : b.estiloColocado);
+                Gizmos.cuboid(crearCajaBorde(mx, my, mz, b.tipo), vacio ? b.estiloBorde : b.estiloColocado);
 
                 if (vacio) {
-                    // Cruz interna en el cristal para distinguirlo de bloques sólidos
-                    if ("glass".equals(b.tipo)) {
-                        Gizmos.line(new Vec3(mx + 0.15, my + 0.15, mz + 0.15), new Vec3(mx + 0.85, my + 0.85, mz + 0.85), 0xAA7DD3FC, 1.5F);
-                        Gizmos.line(new Vec3(mx + 0.85, my + 0.15, mz + 0.15), new Vec3(mx + 0.15, my + 0.85, mz + 0.85), 0xAA7DD3FC, 1.5F);
-                    }
-
-                    // Flecha direccional para tolvas, pistones, observadores
                     if (!b.dir.isEmpty()) {
                         dibujarFlechaDireccion(mx, my, mz, b.dir, b.colorTexto);
                     }
-
-                    // Nombre flotante cuando estás a menos de 6 bloques del bloque especial
-                    if (!b.etiqueta.isEmpty() && !"glass".equals(b.tipo) && distX <= 6 && distY <= 5 && distZ <= 6) {
+                    if (!b.etiqueta.isEmpty() && !"glass".equals(b.tipo) && distX <= 5 && distY <= 4 && distZ <= 5) {
                         Gizmos.billboardText(
                             b.etiqueta,
                             new Vec3(mx + 0.5, my + 0.55, mz + 0.5),
-                            Style.forColorAndCentered(b.colorTexto).withScale(0.38F)
+                            Style.forColorAndCentered(b.colorTexto).withScale(0.36F)
                         );
                     }
                 }
