@@ -1,0 +1,53 @@
+name: Firmar Control Remoto
+
+on:
+  push:
+    branches: [ main, master ]
+    paths: [ 'estado.json' ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  firmar-estado:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install cryptography
+      - name: Firmar estado.json con Ed25519
+        env:
+          PRIV_B64: ${{ secrets.ED25519_PRIVATE_KEY }}
+        run: |
+          python3 - << 'EOF'
+          import base64, os
+          from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+          priv = Ed25519PrivateKey.from_private_bytes(base64.b64decode(os.environ["PRIV_B64"]))
+          data = open("estado.json", "rb").read()
+          sig = base64.b64encode(priv.sign(data)).decode()
+          open("estado.sig", "w").write(sig)
+          EOF
+
+      - name: Publicar estado firmado en Jlauncher
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ultima-compilacion
+          files: |
+            estado.json
+            estado.sig
+
+      - name: Publicar estado firmado en JLauncher-Amigos
+        if: env.TOKEN_AMIGOS != ''
+        env:
+          TOKEN_AMIGOS: ${{ secrets.TOKEN_AMIGOS_SUBIDA }}
+        uses: softprops/action-gh-release@v2
+        with:
+          token: ${{ secrets.TOKEN_AMIGOS_SUBIDA }}
+          repository: jhostinrafael04-beep/JLauncher-Amigos
+          tag_name: ultima-compilacion
+          files: |
+            estado.json
+            estado.sig
