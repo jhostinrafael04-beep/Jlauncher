@@ -1,0 +1,48 @@
+# --- Python / Nuitka / PyInstaller ---
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.Python
+venv/
+.venv/
+env/
+build/
+dist/
+*.spec
+*.build/
+*.dist/
+*.onefile-build/
+
+# --- Archivos sensibles y generados por CI (NUNCA subir al repo) ---
+launcher/secret_key.py
+launcher/edicion.py
+launcher/build_info.py
+*.pfx
+*.pem
+*.key
+cert.pfx
+icono.ico
+salida_claves/
+rel_assets/
+manifest.json
+manifest.sig
+estado.sig
+*.log
+
+# --- Datos locales del launcher y Minecraft ---
+mi_minecraft/
+launcher/mi_minecraft/
+
+# --- Java / Gradle (Mods y Agente) ---
+.gradle/
+**/build/
+**/out/
+!**/gradle/wrapper/gradle-wrapper.jar
+
+# --- Editores y Sistema Operativo ---
+.vscode/
+.idea/
+*.iml
+.DS_Store
+Thumbs.db
