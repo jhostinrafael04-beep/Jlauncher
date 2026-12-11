@@ -123,7 +123,6 @@ def _plano_hierro_rapida():
 
 def _plano_hierro_mega():
     b = []
-    # Matadero central 3x3 con tolvas, carteles y lava
     for x in range(-1, 2):
         for z in range(-1, 2):
             b.append((x, 0, z, "hopper", "E"))
@@ -134,14 +133,12 @@ def _plano_hierro_mega():
             b.append((x, 1, z, "sign", ""))
     b.append((0, 2, 0, "lava", ""))
 
-    # Tubo de caída central
     for y in range(1, 6):
         for x in range(-2, 3):
             for z in range(-2, 3):
                 if (abs(x) == 2 or abs(z) == 2) and not (abs(x) == 2 and abs(z) == 2):
                     b.append((x, y, z, "glass", ""))
 
-    # 4 canales de spawn y agua (N, S, E, O)
     for d in range(2, 7):
         for w in range(-1, 2):
             b.append((w, 5, -d, "solid", ""))
@@ -158,7 +155,6 @@ def _plano_hierro_mega():
             b.append((d, 6, w, "solid", ""))
             b.append((d, 7, w, "leaves", ""))
 
-    # Fuentes de agua en los extremos
     for w in range(-1, 2):
         b.append((w, 6, -6, "water", "S"))
         b.append((w, 6, 6, "water", "N"))
@@ -173,7 +169,6 @@ def _plano_hierro_mega():
         b.append((7, 6, w, "solid", ""))
         b.append((7, 7, w, "leaves", ""))
 
-    # 4 cápsulas de aldeanos + zombi en las 4 esquinas
     for sx, sz, dir_z in [(-5, -5, "S"), (5, -5, "S"), (-5, 5, "N"), (5, 5, "N")]:
         for dx in range(-1, 2):
             b.append((sx + dx, 2, sz, "solid", ""))
@@ -209,7 +204,6 @@ def _plano_aldeanos():
 
 def _plano_raids_moderna():
     b = []
-    # Zona inferior de golpeo y recogida segura
     for x in range(-2, 3):
         for z in range(-2, 3):
             b.append((x, 0, z, "hopper" if (abs(x) <= 1 and abs(z) <= 1) else "solid", "S"))
@@ -223,7 +217,6 @@ def _plano_raids_moderna():
         b.append((x, 2, -3, "glass", ""))
     b.append((0, 3, -3, "solid", ""))
 
-    # Tubo de caída 3x3
     for y in range(2, 10):
         for x in range(-2, 3):
             for z in range(-2, 3):
@@ -231,7 +224,6 @@ def _plano_raids_moderna():
                     if not (y == 2 and z == 2 and abs(x) <= 1):
                         b.append((x, y, z, "glass", ""))
 
-    # Plataforma superior 9x9 con agua hacia el centro y lava para Ravagers
     for x in range(-4, 5):
         for z in range(-4, 5):
             if abs(x) <= 1 and abs(z) <= 1:
@@ -249,7 +241,6 @@ def _plano_raids_moderna():
 
 def _plano_raids_stacking():
     b = []
-    # Base inferior de golpeo 1x1 + tolvas
     for x in range(-2, 3):
         for z in range(-2, 3):
             b.append((x, 0, z, "solid", ""))
@@ -258,20 +249,17 @@ def _plano_raids_stacking():
     b.append((0, 0, 2, "chest", "N"))
     b.append((0, 1, 1, "trapdoor", "S"))
 
-    # Tubo de caída 1x1
     for y in range(1, 11):
         for dx, dz in [(-1, 0), (1, 0), (0, -1), (0, 1)]:
             if not (y == 1 and dz == 1):
                 b.append((dx, y, dz, "glass", ""))
 
-    # Cápsulas de aldea escalonadas (Stacking)
     for sx, sy in [(-3, 4), (3, 8)]:
         b.append((sx, sy, 0, "solid", ""))
         b.append((sx, sy + 1, 0, "bed", "N"))
         b.append((sx, sy + 1, 1, "mob_spot", "N"))
         b.append((sx, sy + 2, 0, "glass", ""))
 
-    # Plataforma superior 7x7 de raids con hojas anti-spawn
     for x in range(-3, 4):
         for z in range(-3, 4):
             if x == 0 and z == 0:
@@ -287,7 +275,6 @@ def _plano_raids_stacking():
 
 def _plano_enderman_xp():
     b = []
-    # Zona inferior segura con tolvas 3x3 y techo 2 de alto
     for x in range(-2, 3):
         for z in range(-2, 3):
             b.append((x, 0, z, "hopper" if (abs(x) <= 1 and abs(z) <= 1) else "solid", "S"))
@@ -303,7 +290,6 @@ def _plano_enderman_xp():
                     if not (y <= 2 and z == 2 and abs(x) <= 1):
                         b.append((x, y, z, "glass", ""))
 
-    # Plataforma superior de spawn con trampillas abiertas y Endermite
     for x in range(-5, 6):
         for z in range(-5, 6):
             if abs(x) <= 1 and abs(z) <= 1:
@@ -321,7 +307,6 @@ def _plano_enderman_xp():
 
 def _plano_oro_nether():
     b = []
-    # Recogida inferior (Entity Cramming / Looting)
     for x in range(-1, 2):
         for z in range(-1, 2):
             b.append((x, 0, z, "hopper", "E"))
@@ -329,14 +314,12 @@ def _plano_oro_nether():
     b.append((2, 0, 0, "chest", "N"))
     b.append((2, 0, 1, "chest", "N"))
 
-    # Tubo de caída 3x3
     for y in range(1, 6):
         for x in range(-2, 3):
             for z in range(-2, 3):
                 if abs(x) == 2 or abs(z) == 2:
                     b.append((x, y, z, "glass", ""))
 
-    # Anillos de magma + trampillas + Huevo de tortuga central
     for x in range(-5, 6):
         for z in range(-5, 6):
             dist = max(abs(x), abs(z))
@@ -351,14 +334,12 @@ def _plano_oro_nether():
 
 def _plano_polvora_creepers():
     b = []
-    # Base de recogida con hogueras y tolvas
     for x in range(-1, 2):
         for z in range(-1, 2):
             b.append((x, 0, z, "hopper", "E"))
             b.append((x, 1, z, "campfire", ""))
     b.append((2, 0, 0, "chest", "N"))
 
-    # 2 pisos de spawn exclusivos para Creepers (techo de trampillas + alfombras + gato)
     for base_y in (2, 5):
         for x in range(-4, 5):
             for z in range(-4, 5):
@@ -376,21 +357,18 @@ def _plano_polvora_creepers():
 
 def _plano_torre_mobs():
     b = []
-    # Base 2x2 con tolvas y hogueras
     for x in (-1, 0):
         for z in (-1, 0):
             b.append((x, 0, z, "hopper", "E"))
             b.append((x, 1, z, "campfire", ""))
     b.append((1, 0, 0, "chest", "N"))
 
-    # Tubo de caída
     for y in range(1, 5):
         for x in range(-2, 2):
             for z in range(-2, 2):
                 if (x in (-2, 1) or z in (-2, 1)) and not (x in (-2, 1) and z in (-2, 1)):
                     b.append((x, y, z, "glass", ""))
 
-    # 2 pisos hidráulicos en diamante con observadores centrales
     for py in (5, 8):
         for x in range(-4, 5):
             for z in range(-4, 5):
@@ -401,7 +379,6 @@ def _plano_torre_mobs():
         b.append((0, py + 1, 0, "observer", "U"))
         b.append((0, py + 2, 0, "water", ""))
 
-    # Techo oscuro con hojas anti-spawn
     for x in range(-5, 6):
         for z in range(-5, 6):
             if abs(x) + abs(z) <= 6:
@@ -445,13 +422,14 @@ def _plano_slimes_pantano():
     for z in (-1, 1):
         b.append((6, 1, z, "glass", ""))
         b.append((6, 2, z, "glass", ""))
-    # Techo oscuro de luz 0-1 arriba
     for x in range(-5, 6):
         for z in range(-5, 6):
             b.append((x, 4, z, "solid", ""))
             b.append((x, 5, z, "leaves", ""))
     return b
-    GRANJAS_EFICIENTES = [
+
+
+GRANJAS_EFICIENTES = [
     {
         "id": "hierro_rapida",
         "nombre": "Granja de Hierro Ultra Rápida (Estilo IanXO4)",
@@ -516,6 +494,8 @@ def _plano_slimes_pantano():
         ],
         "plano_3d": _plano_hierro_mega(),
     },
+]
+GRANJAS_EFICIENTES.extend([
     {
         "id": "aldeanos_impulsesv",
         "nombre": "Granja de Aldeanos Automática (ImpulseSV)",
@@ -763,7 +743,7 @@ def _plano_slimes_pantano():
         ],
         "plano_3d": _plano_slimes_pantano(),
     },
-]
+])
 
 
 class PanelGranjas:
@@ -822,7 +802,6 @@ class PanelGranjas:
         self.sub_nb.add(self.tab_plano, text=" Plano / Dirección ")
         self.sub_nb.add(self.tab_montaje, text=" Pasos ")
 
-        # Resumen
         self.lbl_titulo = ttk.Label(self.tab_resumen, text="", font=("Segoe UI", 10, "bold"), wraplength=500)
         self.lbl_titulo.pack(anchor=tk.W, pady=(0, 6))
 
@@ -833,7 +812,6 @@ class PanelGranjas:
         self.txt_resumen.pack(fill=tk.BOTH, expand=True)
         self.txt_resumen.config(state=tk.DISABLED)
 
-        # Materiales
         barra_mat = ttk.Frame(self.tab_materiales)
         barra_mat.pack(fill=tk.X, pady=(0, 5))
         self.lbl_progreso_mat = ttk.Label(barra_mat, text="0/0 listos", font=("Segoe UI", 9, "bold"), foreground=FG_OK)
@@ -852,7 +830,6 @@ class PanelGranjas:
         self.canvas_mat.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
         scroll_mat.pack(side=tk.RIGHT, fill=tk.Y)
 
-        # Plano por capas + Ancla mundo + Emisor UDP
         ctrl_plano = ttk.Frame(self.tab_plano)
         ctrl_plano.pack(fill=tk.X, pady=(0, 4))
         ttk.Label(ctrl_plano, text="Frente:").pack(side=tk.LEFT)
@@ -885,7 +862,6 @@ class PanelGranjas:
         self.canvas_plano.pack(fill=tk.BOTH, expand=True)
         self.canvas_plano.bind("<Button-1>", self._al_clicar_plano)
 
-        # Pasos
         cont_mont = ttk.Frame(self.tab_montaje)
         cont_mont.pack(fill=tk.BOTH, expand=True)
         scroll_mont = ttk.Scrollbar(cont_mont, orient=tk.VERTICAL)
