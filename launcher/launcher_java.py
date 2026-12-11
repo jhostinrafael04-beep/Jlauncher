@@ -198,7 +198,11 @@ class MiMinecraftLauncherJava:
     def __init__(self, root):
         self.root = root
         self.root.title(TITULO_APP)
-        self.geom_normal = "610x735" if ES_PRIVADA else "585x665"
+
+        # Ajuste inteligente: si tu pantalla es de 768p, la ventana medirá 595 px para verse completa
+        pantalla_h = self.root.winfo_screenheight()
+        alto_calc = min(605, max(520, pantalla_h - 125))
+        self.geom_normal = f"580x{alto_calc}"
         self.root.geometry(self.geom_normal)
         self.root.resizable(False, False)
 
@@ -247,10 +251,48 @@ class MiMinecraftLauncherJava:
         self.crear_interfaz()
         self.cargar_datos_instancia(self.instancia_actual)
 
+        # Registra el acceso directo en el Menú Inicio sin duplicar
+        self.registrar_en_menu_inicio()
+
         if ES_PRIVADA:
             self.reiniciar_receptor_udp()
 
-    def _configurar_tema_oscuro(self, base_dir):
+    def registrar_en_menu_inicio(self):
+        if os.name != 'nt':
+            return
+        try:
+            if not getattr(sys, 'frozen', False):
+                return
+            exe_path = os.path.abspath(sys.executable)
+            appdata = os.environ.get("APPDATA", "")
+            if not appdata:
+                return
+
+            carpeta_inicio = os.path.join(appdata, "Microsoft", "Windows", "Start Menu", "Programs")
+            ruta_lnk = os.path.join(carpeta_inicio, "JLauncher.lnk")
+
+            ps_script = (
+                f'$ws = New-Object -ComObject WScript.Shell; '
+                f'$lnkPath = "{ruta_lnk}"; '
+                f'$exePath = "{exe_path}"; '
+                f'if (Test-Path $lnkPath) {{ '
+                f'  $cur = $ws.CreateShortcut($lnkPath); '
+                f'  if ($cur.TargetPath -eq $exePath) {{ exit 0 }} '
+                f'}} '
+                f'$s = $ws.CreateShortcut($lnkPath); '
+                f'$s.TargetPath = $exePath; '
+                f'$s.WorkingDirectory = "{os.path.dirname(exe_path)}"; '
+                f'$s.Description = "JLauncher - Minecraft Java"; '
+                f'$s.Save()'
+            )
+            subprocess.run(
+                ["powershell", "-NoProfile", "-NonInteractive", "-Command", ps_script],
+                creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0,
+                timeout=4
+            )
+        except Exception:
+            pass
+def _configurar_tema_oscuro(self, base_dir):
         self.root.configure(bg=BG_MAIN)
         self.root.option_add("*TCombobox*Listbox.background", BG_INPUT)
         self.root.option_add("*TCombobox*Listbox.foreground", FG_TEXT)
@@ -278,17 +320,17 @@ class MiMinecraftLauncherJava:
         style.configure("TLabelframe.Label", background=BG_CARD, foreground=FG_OK, font=("Segoe UI", 9, "bold"))
 
         style.configure("TNotebook", background=BG_MAIN, borderwidth=0)
-        style.configure("TNotebook.Tab", background=BG_INPUT, foreground=FG_MUTED, padding=(9, 6), borderwidth=0)
+        style.configure("TNotebook.Tab", background=BG_INPUT, foreground=FG_MUTED, padding=(8, 4), borderwidth=0)
         style.map(
             "TNotebook.Tab",
             background=[("selected", BG_CARD), ("active", BG_BTN_HOVER)],
             foreground=[("selected", FG_TEXT), ("active", FG_TEXT)]
         )
 
-        style.configure("TButton", background=BG_BTN, foreground=FG_TEXT, borderwidth=1, relief="flat", padding=(8, 4))
+        style.configure("TButton", background=BG_BTN, foreground=FG_TEXT, borderwidth=1, relief="flat", padding=(6, 3))
         style.map("TButton", background=[("active", BG_BTN_HOVER), ("disabled", BG_INPUT)], foreground=[("disabled", FG_MUTED)])
 
-        style.configure("Accent.TButton", background=ACCENT, foreground="#0b1116", font=("Segoe UI", 10, "bold"), padding=(10, 6))
+        style.configure("Accent.TButton", background=ACCENT, foreground="#0b1116", font=("Segoe UI", 9, "bold"), padding=(8, 4))
         style.map("Accent.TButton", background=[("active", ACCENT_HOVER), ("disabled", BG_INPUT)], foreground=[("disabled", FG_MUTED)])
 
         style.configure("TEntry", fieldbackground=BG_INPUT, foreground=FG_TEXT, insertcolor=FG_TEXT, bordercolor=BORDER)
@@ -310,7 +352,7 @@ class MiMinecraftLauncherJava:
         style.configure("Top.TCheckbutton", background=BG_MAIN, foreground=FG_TEXT)
         style.map("Top.TCheckbutton", background=[("active", BG_MAIN)], foreground=[("active", FG_TEXT)])
 
-        style.configure("Horizontal.TProgressbar", troughcolor=BG_INPUT, background=ACCENT, bordercolor=BORDER, thickness=12)
+        style.configure("Horizontal.TProgressbar", troughcolor=BG_INPUT, background=ACCENT, bordercolor=BORDER, thickness=10)
         style.configure("TSeparator", background=BORDER)
 
     def listar_instancias(self):
@@ -433,7 +475,7 @@ class MiMinecraftLauncherJava:
     def crear_nueva_instancia(self):
         nombre = simpledialog.askstring(
             "Nueva Instancia",
-            "Nombre para el nuevo perfil aislado\n(ej. Modpack Forge, Survival 26.3):",
+            "Nombre para el nuevo perfil aislado\n(ej. Survival 26.3, Forge Modpack):",
             parent=self.root
         )
         if not nombre:
@@ -501,8 +543,17 @@ class MiMinecraftLauncherJava:
     def alternar_siempre_encima(self):
         self.root.attributes("-topmost", self.var_topmost.get())
 
-    def crear_interfaz(self):
-        self.barra_sup = ttk.Frame(self.root, style="Main.TFrame", padding=(12, 8, 12, 2))
+    def alternar_transparencia(self):
+        # Modo HUD transparente para construir granjas viendo el juego de fondo
+        if self.var_transparente.get():
+            self.var_topmost.set(True)
+            self.root.attributes("-topmost", True)
+            self.root.attributes("-alpha", 0.78)
+        else:
+            self.root.attributes("-alpha", 1.0)
+            self.root.attributes("-topmost", self.var_topmost.get())
+def crear_interfaz(self):
+        self.barra_sup = ttk.Frame(self.root, style="Main.TFrame", padding=(10, 5, 10, 2))
         self.barra_sup.pack(fill=tk.X)
         ttk.Button(
             self.barra_sup,
@@ -511,34 +562,44 @@ class MiMinecraftLauncherJava:
         ).pack(side=tk.LEFT)
 
         self.var_topmost = tk.BooleanVar(value=False)
+        self.var_transparente = tk.BooleanVar(value=False)
+
         ttk.Checkbutton(
             self.barra_sup,
-            text="Mantener ventana siempre encima del juego",
+            text="Siempre encima",
             style="Top.TCheckbutton",
             variable=self.var_topmost,
             command=self.alternar_siempre_encima
+        ).pack(side=tk.RIGHT, padx=(6, 0))
+
+        ttk.Checkbutton(
+            self.barra_sup,
+            text="Transparente (HUD)",
+            style="Top.TCheckbutton",
+            variable=self.var_transparente,
+            command=self.alternar_transparencia
         ).pack(side=tk.RIGHT)
 
         self.notebook = ttk.Notebook(self.root)
-        self.notebook.pack(fill=tk.BOTH, expand=True, padx=10, pady=(4, 10))
+        self.notebook.pack(fill=tk.BOTH, expand=True, padx=8, pady=(2, 6))
 
-        tab_jugar = ttk.Frame(self.notebook, padding="12")
-        tab_mods = ttk.Frame(self.notebook, padding="12")
-        tab_wp = ttk.Frame(self.notebook, padding="12")
+        tab_jugar = ttk.Frame(self.notebook, padding="8")
+        tab_mods = ttk.Frame(self.notebook, padding="8")
+        tab_wp = ttk.Frame(self.notebook, padding="8")
         self.notebook.add(tab_jugar, text=" Lanzador Java ")
         self.notebook.add(tab_mods, text=" Mods y Recursos ")
         self.notebook.add(tab_wp, text=" Waypoints ")
 
         if ES_PRIVADA:
-            tab_calc = ttk.Frame(self.notebook, padding="14")
-            tab_radar = ttk.Frame(self.notebook, padding="14")
-            tab_granjas = ttk.Frame(self.notebook, padding="10")
+            tab_calc = ttk.Frame(self.notebook, padding="10")
+            tab_radar = ttk.Frame(self.notebook, padding="10")
+            tab_granjas = ttk.Frame(self.notebook, padding="8")
             self.notebook.add(tab_calc, text=" Calculadora ")
             self.notebook.add(tab_radar, text=" Radar en Vivo ")
             self.notebook.add(tab_granjas, text=" Granjas ")
 
         # --- FRAME MINI-RADAR FLOTANTE ---
-        self.frame_mini = ttk.Frame(self.root, style="Main.TFrame", padding="10")
+        self.frame_mini = ttk.Frame(self.root, style="Main.TFrame", padding="8")
         fila_mini_top = ttk.Frame(self.frame_mini, style="Main.TFrame")
         fila_mini_top.pack(fill=tk.X, pady=(0, 4))
         self.lbl_mini_pos = ttk.Label(fila_mini_top, text="Esperando coordenadas...", background=BG_MAIN, foreground=FG_OK, font=("Consolas", 9, "bold"))
@@ -551,15 +612,15 @@ class MiMinecraftLauncherJava:
             foreground=FG_TEXT,
             font=("Consolas", 9),
             justify=tk.LEFT,
-            padding=8
+            padding=6
         )
         self.lbl_mini_ores.pack(fill=tk.BOTH, expand=True)
 
         # --- PESTAÑA 1: LANZADOR ---
-        ttk.Label(tab_jugar, text="Configuración del Perfil", font=("Segoe UI", 12, "bold")).pack(pady=(0, 6))
+        ttk.Label(tab_jugar, text="Configuración del Perfil", font=("Segoe UI", 11, "bold")).pack(pady=(0, 4))
 
         fila_inst = ttk.Frame(tab_jugar)
-        fila_inst.pack(fill=tk.X, pady=(0, 6))
+        fila_inst.pack(fill=tk.X, pady=(0, 4))
         ttk.Label(fila_inst, text="Instancia:").pack(side=tk.LEFT)
         instancias = self.listar_instancias()
         self.combo_instancia = ttk.Combobox(fila_inst, values=instancias, state="readonly")
@@ -571,32 +632,32 @@ class MiMinecraftLauncherJava:
 
         ttk.Label(tab_jugar, text="Nombre de usuario:").pack(anchor=tk.W)
         self.entrada_usuario = ttk.Entry(tab_jugar, width=35)
-        self.entrada_usuario.pack(fill=tk.X, pady=(2, 6))
+        self.entrada_usuario.pack(fill=tk.X, pady=(1, 4))
 
         marco_opciones = ttk.Frame(tab_jugar)
-        marco_opciones.pack(fill=tk.X, pady=(0, 6))
+        marco_opciones.pack(fill=tk.X, pady=(0, 4))
 
         col_ver = ttk.Frame(marco_opciones)
-        col_ver.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(0, 6))
+        col_ver.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(0, 4))
         ttk.Label(col_ver, text="Versión:").pack(anchor=tk.W)
         versiones_respaldo = ["26.4", "26.3", "26.2", "26.1", "1.21.11", "1.21.4", "1.20.1"]
         self.combo_version = ttk.Combobox(col_ver, values=versiones_respaldo, state="normal")
         self.combo_version.bind("<<ComboboxSelected>>", lambda e: self.refrescar_lista_mods())
         threading.Thread(target=self.cargar_versiones_mojang, daemon=True).start()
-        self.combo_version.pack(fill=tk.X, pady=(2, 0))
+        self.combo_version.pack(fill=tk.X, pady=(1, 0))
 
         col_ram = ttk.Frame(marco_opciones)
-        col_ram.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(4, 6))
+        col_ram.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(4, 4))
         ttk.Label(col_ram, text="RAM:").pack(anchor=tk.W)
         opciones_ram = ["1G", "2G", "3G", "4G", "6G", "8G"]
-        self.combo_ram = ttk.Combobox(col_ram, values=opciones_ram, state="readonly", width=7)
-        self.combo_ram.pack(fill=tk.X, pady=(2, 0))
+        self.combo_ram = ttk.Combobox(col_ram, values=opciones_ram, state="readonly", width=6)
+        self.combo_ram.pack(fill=tk.X, pady=(1, 0))
 
         col_loader = ttk.Frame(marco_opciones)
         col_loader.pack(side=tk.RIGHT, fill=tk.X, expand=True, padx=(4, 0))
         ttk.Label(col_loader, text="Cargador (Mods):").pack(anchor=tk.W)
-        self.combo_cargador = ttk.Combobox(col_loader, values=["Fabric", "Forge", "Vanilla"], state="readonly", width=10)
-        self.combo_cargador.pack(fill=tk.X, pady=(2, 0))
+        self.combo_cargador = ttk.Combobox(col_loader, values=["Fabric", "Forge", "Vanilla"], state="readonly", width=9)
+        self.combo_cargador.pack(fill=tk.X, pady=(1, 0))
 
         self.var_auto_mixray = tk.BooleanVar(value=True)
         self.var_radar_vanilla = tk.BooleanVar(value=True)
@@ -614,64 +675,64 @@ class MiMinecraftLauncherJava:
                 tab_jugar,
                 text="Activar Radar en Vanilla (sin Fabric/Forge)",
                 variable=self.var_radar_vanilla
-            ).pack(anchor=tk.W, pady=(0, 6))
+            ).pack(anchor=tk.W, pady=(0, 4))
 
         # --- BLOQUE DE SKIN PRO ---
         self.skin_activa = False
         self.skin_nombre = ""
 
-        marco_skin = ttk.LabelFrame(tab_jugar, text="Apariencia / Skin (.png 64x64 o Nick oficial)", padding=(10, 6))
-        marco_skin.pack(fill=tk.X, pady=(2, 8))
+        marco_skin = ttk.LabelFrame(tab_jugar, text="Apariencia / Skin (.png 64x64 o Nick)", padding=(8, 4))
+        marco_skin.pack(fill=tk.X, pady=(1, 6))
 
         col_skin_izq = ttk.Frame(marco_skin)
         col_skin_izq.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
 
         fila_btns_skin = ttk.Frame(col_skin_izq)
-        fila_btns_skin.pack(fill=tk.X, pady=(2, 5))
+        fila_btns_skin.pack(fill=tk.X, pady=(1, 4))
         ttk.Button(fila_btns_skin, text="Elegir .png", command=self.elegir_skin_png).pack(side=tk.LEFT)
-        ttk.Button(fila_btns_skin, text="Quitar", command=self.quitar_skin).pack(side=tk.LEFT, padx=(4, 4))
+        ttk.Button(fila_btns_skin, text="Quitar", command=self.quitar_skin).pack(side=tk.LEFT, padx=(3, 3))
         ttk.Button(fila_btns_skin, text="↻ Girar", command=self.girar_vista_skin).pack(side=tk.LEFT)
 
         fila_nick_skin = ttk.Frame(col_skin_izq)
-        fila_nick_skin.pack(fill=tk.X, pady=(0, 5))
+        fila_nick_skin.pack(fill=tk.X, pady=(0, 4))
         ttk.Label(fila_nick_skin, text="Nick:").pack(side=tk.LEFT)
-        self.entrada_nick_skin = ttk.Entry(fila_nick_skin, width=15)
-        self.entrada_nick_skin.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(4, 4))
+        self.entrada_nick_skin = ttk.Entry(fila_nick_skin, width=14)
+        self.entrada_nick_skin.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(3, 3))
         self.entrada_nick_skin.bind("<Return>", lambda e: self.descargar_skin_por_nick())
         self.btn_bajar_skin = ttk.Button(fila_nick_skin, text="Bajar Nick", command=self.descargar_skin_por_nick)
         self.btn_bajar_skin.pack(side=tk.RIGHT)
 
         fila_gal = ttk.Frame(col_skin_izq)
-        fila_gal.pack(fill=tk.X, pady=(0, 4))
+        fila_gal.pack(fill=tk.X, pady=(0, 3))
         ttk.Label(fila_gal, text="Galería:").pack(side=tk.LEFT)
         self.combo_galeria_skins = ttk.Combobox(fila_gal, values=[], state="readonly")
-        self.combo_galeria_skins.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(4, 0))
+        self.combo_galeria_skins.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(3, 0))
         self.combo_galeria_skins.bind("<<ComboboxSelected>>", self.seleccionar_skin_galeria)
 
-        self.lbl_skin = ttk.Label(col_skin_izq, text="", wraplength=380, justify=tk.LEFT)
-        self.lbl_skin.pack(anchor=tk.W, pady=(2, 0))
+        self.lbl_skin = ttk.Label(col_skin_izq, text="", wraplength=360, justify=tk.LEFT)
+        self.lbl_skin.pack(anchor=tk.W, pady=(1, 0))
 
         self.canvas_skin = tk.Canvas(
             marco_skin,
-            width=66,
-            height=104,
+            width=58,
+            height=90,
             bg=BG_INPUT,
             highlightthickness=1,
             highlightbackground=BORDER
         )
-        self.canvas_skin.pack(side=tk.RIGHT, padx=(10, 2))
+        self.canvas_skin.pack(side=tk.RIGHT, padx=(8, 2))
 
         self.etiqueta_estado = ttk.Label(tab_jugar, text="Listo para jugar", style="Muted.TLabel")
         self.etiqueta_estado.pack(anchor=tk.W)
 
         self.barra_progreso = ttk.Progressbar(tab_jugar, orient=tk.HORIZONTAL, mode="determinate")
-        self.barra_progreso.pack(fill=tk.X, pady=(4, 8))
+        self.barra_progreso.pack(fill=tk.X, pady=(3, 6))
 
         marco_botones = ttk.Frame(tab_jugar)
-        marco_botones.pack(fill=tk.X, pady=(0, 6))
+        marco_botones.pack(fill=tk.X, pady=(0, 4))
 
         self.boton_jugar = ttk.Button(marco_botones, text="JUGAR", style="Accent.TButton", command=self.iniciar_proceso_juego)
-        self.boton_jugar.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(0, 6))
+        self.boton_jugar.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(0, 5))
 
         ttk.Button(marco_botones, text="Carpeta Mods", command=self.abrir_carpeta_mods).pack(side=tk.RIGHT)
 
@@ -681,15 +742,14 @@ class MiMinecraftLauncherJava:
                 text="Buscar SeedCrackerX oficial para esta versión",
                 command=self.iniciar_busqueda_seedcrackerx
             )
-            self.boton_seedcracker.pack(fill=tk.X)
-
-        # --- PESTAÑA 2: MODS, MODRINTH Y BACKUPS ---
-        marco_mods_loc = ttk.LabelFrame(tab_mods, text="Mods instalados en tu instancia/versión", padding=(8, 6))
-        marco_mods_loc.pack(fill=tk.X, pady=(0, 8))
+            self.boton_seedcracker.pack(fill=tk.X, pady=(2, 0))
+# --- PESTAÑA 2: MODS, MODRINTH Y BACKUPS ---
+        marco_mods_loc = ttk.LabelFrame(tab_mods, text="Mods instalados en tu instancia/versión", padding=(6, 4))
+        marco_mods_loc.pack(fill=tk.X, pady=(0, 4))
 
         self.lista_mods_box = tk.Listbox(
             marco_mods_loc,
-            height=5,
+            height=4,
             bg=BG_INPUT,
             fg=FG_TEXT,
             selectbackground=ACCENT,
@@ -697,43 +757,43 @@ class MiMinecraftLauncherJava:
             borderwidth=0,
             highlightthickness=1,
             highlightbackground=BORDER,
-            font=("Consolas", 9)
+            font=("Consolas", 8)
         )
-        self.lista_mods_box.pack(fill=tk.X, pady=(0, 6))
+        self.lista_mods_box.pack(fill=tk.X, pady=(0, 4))
         self.lista_mods_box.bind("<Double-Button-1>", lambda e: self.alternar_mod_seleccionado())
 
         fila_btns_mods = ttk.Frame(marco_mods_loc)
         fila_btns_mods.pack(fill=tk.X)
         ttk.Button(fila_btns_mods, text="Activar/Desactivar", command=self.alternar_mod_seleccionado).pack(side=tk.LEFT)
-        ttk.Button(fila_btns_mods, text="Eliminar", command=self.eliminar_mod_seleccionado).pack(side=tk.LEFT, padx=(4, 4))
-        ttk.Button(fila_btns_mods, text="Fabric API", command=self.instalar_fabric_api).pack(side=tk.LEFT, padx=(0, 4))
-        ttk.Button(fila_btns_mods, text="Pack FPS", command=self.instalar_pack_fps).pack(side=tk.LEFT, padx=(0, 4))
+        ttk.Button(fila_btns_mods, text="Eliminar", command=self.eliminar_mod_seleccionado).pack(side=tk.LEFT, padx=(3, 3))
+        ttk.Button(fila_btns_mods, text="Fabric API", command=self.instalar_fabric_api).pack(side=tk.LEFT, padx=(0, 3))
+        ttk.Button(fila_btns_mods, text="Pack FPS", command=self.instalar_pack_fps).pack(side=tk.LEFT, padx=(0, 3))
         ttk.Button(fila_btns_mods, text="Instalar .mrpack", command=self.instalar_mrpack).pack(side=tk.RIGHT)
 
-        marco_modrinth = ttk.LabelFrame(tab_mods, text="Buscador Modrinth (con dependencias automáticas)", padding=(8, 6))
-        marco_modrinth.pack(fill=tk.BOTH, expand=True, pady=(0, 8))
+        marco_modrinth = ttk.LabelFrame(tab_mods, text="Buscador Modrinth (con dependencias automáticas)", padding=(6, 4))
+        marco_modrinth.pack(fill=tk.BOTH, expand=True, pady=(0, 4))
 
         fila_busq = ttk.Frame(marco_modrinth)
-        fila_busq.pack(fill=tk.X, pady=(0, 6))
+        fila_busq.pack(fill=tk.X, pady=(0, 4))
         self.entrada_modrinth = ttk.Entry(fila_busq)
-        self.entrada_modrinth.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(0, 6))
+        self.entrada_modrinth.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(0, 4))
         self.entrada_modrinth.bind("<Return>", lambda e: self.buscar_en_modrinth())
 
         self.combo_tipo_modrinth = ttk.Combobox(
             fila_busq,
             values=["Mod", "Shader", "Resource Pack"],
             state="readonly",
-            width=13
+            width=12
         )
         self.combo_tipo_modrinth.set("Mod")
-        self.combo_tipo_modrinth.pack(side=tk.LEFT, padx=(0, 6))
+        self.combo_tipo_modrinth.pack(side=tk.LEFT, padx=(0, 4))
 
         self.btn_buscar_modrinth = ttk.Button(fila_busq, text="Buscar", command=self.buscar_en_modrinth)
         self.btn_buscar_modrinth.pack(side=tk.RIGHT)
 
         self.lista_modrinth_box = tk.Listbox(
             marco_modrinth,
-            height=6,
+            height=4,
             bg=BG_INPUT,
             fg=FG_TEXT,
             selectbackground=ACCENT,
@@ -741,9 +801,9 @@ class MiMinecraftLauncherJava:
             borderwidth=0,
             highlightthickness=1,
             highlightbackground=BORDER,
-            font=("Segoe UI", 9)
+            font=("Segoe UI", 8)
         )
-        self.lista_modrinth_box.pack(fill=tk.BOTH, expand=True, pady=(0, 6))
+        self.lista_modrinth_box.pack(fill=tk.BOTH, expand=True, pady=(0, 4))
 
         self.btn_instalar_modrinth = ttk.Button(
             marco_modrinth,
@@ -753,55 +813,55 @@ class MiMinecraftLauncherJava:
         )
         self.btn_instalar_modrinth.pack(fill=tk.X)
 
-        marco_backups = ttk.LabelFrame(tab_mods, text="Backups de Mundos (.zip)", padding=(8, 6))
+        marco_backups = ttk.LabelFrame(tab_mods, text="Backups de Mundos (.zip)", padding=(6, 4))
         marco_backups.pack(fill=tk.X)
 
         fila_bkp = ttk.Frame(marco_backups)
         fila_bkp.pack(fill=tk.X)
         self.combo_mundos = ttk.Combobox(fila_bkp, values=[], state="readonly")
-        self.combo_mundos.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(0, 6))
-        ttk.Button(fila_bkp, text="Crear Backup", command=self.crear_backup_mundo).pack(side=tk.LEFT, padx=(0, 4))
+        self.combo_mundos.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(0, 4))
+        ttk.Button(fila_bkp, text="Crear Backup", command=self.crear_backup_mundo).pack(side=tk.LEFT, padx=(0, 3))
         ttk.Button(fila_bkp, text="Abrir Backups", command=self.abrir_carpeta_backups).pack(side=tk.RIGHT)
 
         # --- PESTAÑA 3: WAYPOINTS Y PORTALES NETHER ---
-        marco_wp_add = ttk.LabelFrame(tab_wp, text="Guardar Marcador / Waypoint", padding=(10, 8))
-        marco_wp_add.pack(fill=tk.X, pady=(0, 8))
+        marco_wp_add = ttk.LabelFrame(tab_wp, text="Guardar Marcador / Waypoint", padding=(8, 4))
+        marco_wp_add.pack(fill=tk.X, pady=(0, 4))
 
         fila_wp1 = ttk.Frame(marco_wp_add)
-        fila_wp1.pack(fill=tk.X, pady=(0, 6))
+        fila_wp1.pack(fill=tk.X, pady=(0, 4))
         ttk.Label(fila_wp1, text="Nombre:").pack(side=tk.LEFT)
-        self.wp_nombre = ttk.Entry(fila_wp1, width=18)
-        self.wp_nombre.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(4, 8))
+        self.wp_nombre = ttk.Entry(fila_wp1, width=16)
+        self.wp_nombre.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(3, 6))
         ttk.Label(fila_wp1, text="Dim:").pack(side=tk.LEFT)
-        self.wp_dim = ttk.Combobox(fila_wp1, values=["Overworld", "Nether", "End"], state="readonly", width=10)
+        self.wp_dim = ttk.Combobox(fila_wp1, values=["Overworld", "Nether", "End"], state="readonly", width=9)
         self.wp_dim.set("Overworld")
         self.wp_dim.pack(side=tk.RIGHT)
 
         fila_wp2 = ttk.Frame(marco_wp_add)
-        fila_wp2.pack(fill=tk.X, pady=(0, 6))
+        fila_wp2.pack(fill=tk.X, pady=(0, 4))
         ttk.Label(fila_wp2, text="X:").pack(side=tk.LEFT)
-        self.wp_x = ttk.Entry(fila_wp2, width=8)
-        self.wp_x.pack(side=tk.LEFT, padx=(4, 8))
+        self.wp_x = ttk.Entry(fila_wp2, width=7)
+        self.wp_x.pack(side=tk.LEFT, padx=(3, 6))
         ttk.Label(fila_wp2, text="Y:").pack(side=tk.LEFT)
-        self.wp_y = ttk.Entry(fila_wp2, width=7)
-        self.wp_y.pack(side=tk.LEFT, padx=(4, 8))
+        self.wp_y = ttk.Entry(fila_wp2, width=6)
+        self.wp_y.pack(side=tk.LEFT, padx=(3, 6))
         ttk.Label(fila_wp2, text="Z:").pack(side=tk.LEFT)
-        self.wp_z = ttk.Entry(fila_wp2, width=8)
-        self.wp_z.pack(side=tk.LEFT, padx=(4, 8))
+        self.wp_z = ttk.Entry(fila_wp2, width=7)
+        self.wp_z.pack(side=tk.LEFT, padx=(3, 6))
         if ES_PRIVADA:
             ttk.Button(fila_wp2, text="Usar pos. actual", command=self.rellenar_waypoint_actual).pack(side=tk.RIGHT)
 
         fila_wp3 = ttk.Frame(marco_wp_add)
         fila_wp3.pack(fill=tk.X)
-        ttk.Button(fila_wp3, text="Guardar Waypoint", style="Accent.TButton", command=self.agregar_waypoint).pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(0, 6))
+        ttk.Button(fila_wp3, text="Guardar Waypoint", style="Accent.TButton", command=self.agregar_waypoint).pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(0, 4))
         ttk.Button(fila_wp3, text="Eliminar seleccionado", command=self.eliminar_waypoint).pack(side=tk.RIGHT)
 
-        marco_wp_list = ttk.LabelFrame(tab_wp, text="Waypoints guardados (haz clic para calcular Portal Nether)", padding=(10, 8))
+        marco_wp_list = ttk.LabelFrame(tab_wp, text="Waypoints guardados (calcula Portal Nether)", padding=(8, 4))
         marco_wp_list.pack(fill=tk.BOTH, expand=True)
 
         self.lista_wp_box = tk.Listbox(
             marco_wp_list,
-            height=9,
+            height=5,
             bg=BG_INPUT,
             fg=FG_TEXT,
             selectbackground=ACCENT,
@@ -809,65 +869,65 @@ class MiMinecraftLauncherJava:
             borderwidth=0,
             highlightthickness=1,
             highlightbackground=BORDER,
-            font=("Consolas", 9)
+            font=("Consolas", 8)
         )
-        self.lista_wp_box.pack(fill=tk.BOTH, expand=True, pady=(0, 8))
+        self.lista_wp_box.pack(fill=tk.BOTH, expand=True, pady=(0, 4))
         self.lista_wp_box.bind("<<ListboxSelect>>", lambda e: self.actualizar_info_waypoint())
 
         self.lbl_wp_info = ttk.Label(
             marco_wp_list,
-            text="Selecciona un Waypoint para ver su coordenada equivalente de Portal Nether (X÷8, Z÷8).",
-            wraplength=500,
+            text="Selecciona un Waypoint para ver portal Nether/Overworld y distancia.",
+            wraplength=480,
             justify=tk.LEFT,
             foreground=FG_OK,
-            font=("Consolas", 9)
+            font=("Consolas", 8)
         )
         self.lbl_wp_info.pack(fill=tk.X)
 
         # --- PESTAÑAS PRIVADAS ---
         if ES_PRIVADA:
-            ttk.Label(tab_calc, text="1. Consultar altura por mineral:", font=("Segoe UI", 10, "bold")).pack(anchor=tk.W)
+            ttk.Label(tab_calc, text="1. Consultar altura por mineral:", font=("Segoe UI", 9, "bold")).pack(anchor=tk.W)
 
             self.combo_mineral = ttk.Combobox(tab_calc, values=list(MINERALES_DATA.keys()), state="readonly")
             self.combo_mineral.set("Diamante")
-            self.combo_mineral.pack(fill=tk.X, pady=(3, 6))
+            self.combo_mineral.pack(fill=tk.X, pady=(2, 4))
             self.combo_mineral.bind("<<ComboboxSelected>>", self.mostrar_info_mineral)
 
-            self.lbl_info_mineral = ttk.Label(tab_calc, text="", wraplength=490, justify=tk.LEFT, foreground=FG_OK)
-            self.lbl_info_mineral.pack(fill=tk.X, pady=(0, 10))
+            self.lbl_info_mineral = ttk.Label(tab_calc, text="", wraplength=480, justify=tk.LEFT, foreground=FG_OK)
+            self.lbl_info_mineral.pack(fill=tk.X, pady=(0, 6))
             self.mostrar_info_mineral()
 
-            ttk.Separator(tab_calc, orient=tk.HORIZONTAL).pack(fill=tk.X, pady=4)
+            ttk.Separator(tab_calc, orient=tk.HORIZONTAL).pack(fill=tk.X, pady=3)
 
-            ttk.Label(tab_calc, text="2. Probabilidad en tu altura Y actual:", font=("Segoe UI", 10, "bold")).pack(anchor=tk.W, pady=(4, 3))
+            ttk.Label(tab_calc, text="2. Probabilidad en tu altura Y actual:", font=("Segoe UI", 9, "bold")).pack(anchor=tk.W, pady=(2, 2))
 
             fila_y = ttk.Frame(tab_calc)
-            fila_y.pack(fill=tk.X, pady=(2, 6))
+            fila_y.pack(fill=tk.X, pady=(1, 4))
 
             ttk.Label(fila_y, text="Capa Y:").pack(side=tk.LEFT)
-            self.entrada_y = ttk.Entry(fila_y, width=8)
+            self.entrada_y = ttk.Entry(fila_y, width=7)
             self.entrada_y.insert(0, "-59")
-            self.entrada_y.pack(side=tk.LEFT, padx=(5, 10))
+            self.entrada_y.pack(side=tk.LEFT, padx=(4, 8))
 
-            self.combo_dim = ttk.Combobox(fila_y, values=["Overworld", "Nether"], state="readonly", width=11)
+            self.combo_dim = ttk.Combobox(fila_y, values=["Overworld", "Nether"], state="readonly", width=10)
             self.combo_dim.set("Overworld")
-            self.combo_dim.pack(side=tk.LEFT, padx=(0, 10))
+            self.combo_dim.pack(side=tk.LEFT, padx=(0, 8))
 
             ttk.Button(fila_y, text="Calcular", command=self.calcular_por_altura).pack(side=tk.LEFT, fill=tk.X, expand=True)
 
-            self.lbl_resultado_y = ttk.Label(tab_calc, text="", wraplength=490, justify=tk.LEFT)
-            self.lbl_resultado_y.pack(fill=tk.X, pady=(4, 8))
+            self.lbl_resultado_y = ttk.Label(tab_calc, text="", wraplength=480, justify=tk.LEFT)
+            self.lbl_resultado_y.pack(fill=tk.X, pady=(2, 4))
             self.calcular_por_altura()
 
-            ttk.Separator(tab_calc, orient=tk.HORIZONTAL).pack(fill=tk.X, pady=4)
+            ttk.Separator(tab_calc, orient=tk.HORIZONTAL).pack(fill=tk.X, pady=3)
 
             fila_sync = ttk.Frame(tab_calc)
-            fila_sync.pack(fill=tk.X, pady=(4, 0))
+            fila_sync.pack(fill=tk.X, pady=(2, 0))
 
             ttk.Label(fila_sync, text="Puerto UDP:").pack(side=tk.LEFT)
-            self.entrada_puerto = ttk.Entry(fila_sync, width=7)
+            self.entrada_puerto = ttk.Entry(fila_sync, width=6)
             self.entrada_puerto.insert(0, self.config.get("puerto", "25599"))
-            self.entrada_puerto.pack(side=tk.LEFT, padx=(4, 8))
+            self.entrada_puerto.pack(side=tk.LEFT, padx=(3, 6))
             self.entrada_puerto.bind("<Return>", lambda e: self.reiniciar_receptor_udp())
 
             self.var_sync = tk.BooleanVar(value=True)
@@ -879,18 +939,18 @@ class MiMinecraftLauncherJava:
             ).pack(side=tk.LEFT)
 
             fila_rad_head = ttk.Frame(tab_radar)
-            fila_rad_head.pack(fill=tk.X, pady=(0, 8))
-            ttk.Label(fila_rad_head, text="Radar en Vivo (±18 bloques | Auto-dimensión)", font=("Segoe UI", 10, "bold")).pack(side=tk.LEFT)
+            fila_rad_head.pack(fill=tk.X, pady=(0, 4))
+            ttk.Label(fila_rad_head, text="Radar en Vivo (±18 bloques | Auto-dimensión)", font=("Segoe UI", 9, "bold")).pack(side=tk.LEFT)
             ttk.Button(fila_rad_head, text="Mini-Radar", command=self.alternar_mini_radar).pack(side=tk.RIGHT)
 
             fila_filtros = ttk.Frame(tab_radar)
-            fila_filtros.pack(fill=tk.X, pady=(0, 6))
+            fila_filtros.pack(fill=tk.X, pady=(0, 4))
             ttk.Label(fila_filtros, text="Rastrear:").pack(side=tk.LEFT)
 
-            self.combo_mineral_radar = ttk.Combobox(fila_filtros, values=MINERALES_RADAR, state="readonly", width=22)
+            self.combo_mineral_radar = ttk.Combobox(fila_filtros, values=MINERALES_RADAR, state="readonly", width=20)
             mineral_guardado = self.config.get("mineral_radar", "Diamante")
             self.combo_mineral_radar.set(mineral_guardado if mineral_guardado in MINERALES_RADAR else "Diamante")
-            self.combo_mineral_radar.pack(side=tk.LEFT, padx=(6, 12))
+            self.combo_mineral_radar.pack(side=tk.LEFT, padx=(5, 10))
             self.combo_mineral_radar.bind("<<ComboboxSelected>>", self.al_cambiar_mineral_radar)
 
             self.var_solo_capa = tk.BooleanVar(value=self.config.get("solo_capa", False))
@@ -902,7 +962,7 @@ class MiMinecraftLauncherJava:
             ).pack(side=tk.LEFT)
 
             fila_opts_rad = ttk.Frame(tab_radar)
-            fila_opts_rad.pack(fill=tk.X, pady=(0, 6))
+            fila_opts_rad.pack(fill=tk.X, pady=(0, 4))
 
             self.var_anti_xray = tk.BooleanVar(value=self.config.get("anti_xray", False))
             ttk.Checkbutton(
@@ -915,7 +975,7 @@ class MiMinecraftLauncherJava:
             self.var_alerta_sonora = tk.BooleanVar(value=self.config.get("alerta_sonora", False))
             ttk.Checkbutton(
                 fila_opts_rad,
-                text="Alerta sonora (<10m Diamante/Escombros/Spawner)",
+                text="Alerta sonora (<10m)",
                 variable=self.var_alerta_sonora
             ).pack(side=tk.RIGHT)
 
@@ -923,23 +983,23 @@ class MiMinecraftLauncherJava:
                 tab_radar,
                 text="Posición: Esperando datos en vivo desde Minecraft...",
                 foreground=FG_MUTED,
-                wraplength=510
+                wraplength=480
             )
-            self.lbl_pos_radar.pack(fill=tk.X, pady=(2, 8))
+            self.lbl_pos_radar.pack(fill=tk.X, pady=(1, 4))
 
-            ttk.Separator(tab_radar, orient=tk.HORIZONTAL).pack(fill=tk.X, pady=4)
+            ttk.Separator(tab_radar, orient=tk.HORIZONTAL).pack(fill=tk.X, pady=3)
 
             self.lbl_resultado_radar = ttk.Label(
                 tab_radar,
                 text="Entra a un mundo o servidor para detectar minerales, spawners u obsidiana reales.",
-                wraplength=510,
+                wraplength=480,
                 justify=tk.LEFT,
-                font=("Consolas", 9),
+                font=("Consolas", 8),
                 foreground=FG_MUTED
             )
-            self.lbl_resultado_radar.pack(fill=tk.BOTH, expand=True, pady=(6, 0))
+            self.lbl_resultado_radar.pack(fill=tk.BOTH, expand=True, pady=(3, 0))
 
-            # Pestaña Granjas Eficientes (solo edición privada)
+            # Pestaña Granjas Eficientes
             self.panel_granjas = granjas.PanelGranjas(
                 tab_granjas,
                 obtener_version_cb=lambda: self.combo_version.get().strip(),
@@ -954,8 +1014,8 @@ class MiMinecraftLauncherJava:
                 "<FocusOut>",
                 lambda e: self.panel_granjas.actualizar_por_version(),
                 add="+"
-            )         
-            
+            )
+
     # --- MINI-RADAR FLOTANTE ---
     def alternar_mini_radar(self):
         if not ES_PRIVADA:
@@ -965,15 +1025,18 @@ class MiMinecraftLauncherJava:
             self.barra_sup.pack_forget()
             self.notebook.pack_forget()
             self.frame_mini.pack(fill=tk.BOTH, expand=True)
-            self.root.geometry("350x175")
+            self.root.geometry("340x160")
             self.root.attributes("-topmost", True)
-            self.root.attributes("-alpha", 0.86)
+            self.root.attributes("-alpha", 0.82)
         else:
             self.frame_mini.pack_forget()
             self.barra_sup.pack(fill=tk.X)
-            self.notebook.pack(fill=tk.BOTH, expand=True, padx=10, pady=(4, 10))
+            self.notebook.pack(fill=tk.BOTH, expand=True, padx=8, pady=(2, 6))
             self.root.geometry(self.geom_normal)
-            self.root.attributes("-alpha", 1.0)
+            if self.var_transparente.get():
+                self.root.attributes("-alpha", 0.78)
+            else:
+                self.root.attributes("-alpha", 1.0)
             self.root.attributes("-topmost", self.var_topmost.get())
 
     # --- CONFIGURADOR EXTERNO DE X-RAY Y VISIÓN NOCTURNA ---
@@ -999,12 +1062,12 @@ class MiMinecraftLauncherJava:
         win = tk.Toplevel(self.root)
         win.title("Configurar X-Ray y Visión Nocturna")
         win.configure(bg=BG_CARD)
-        win.geometry("360x420")
+        win.geometry("350x400")
         win.resizable(False, False)
         win.transient(self.root)
         win.grab_set()
 
-        frame = ttk.Frame(win, padding=14)
+        frame = ttk.Frame(win, padding=12)
         frame.pack(fill=tk.BOTH, expand=True)
 
         var_nv = tk.BooleanVar(value=cfg.get("vision_nocturna", True))
@@ -1012,10 +1075,10 @@ class MiMinecraftLauncherJava:
             frame,
             text="Visión Nocturna permanente (1500% brillo)",
             variable=var_nv
-        ).pack(anchor=tk.W, pady=(0, 8))
+        ).pack(anchor=tk.W, pady=(0, 6))
 
-        ttk.Separator(frame, orient=tk.HORIZONTAL).pack(fill=tk.X, pady=(0, 8))
-        ttk.Label(frame, text="Bloques visibles al presionar X:", font=("Segoe UI", 9, "bold")).pack(anchor=tk.W, pady=(0, 6))
+        ttk.Separator(frame, orient=tk.HORIZONTAL).pack(fill=tk.X, pady=(0, 6))
+        ttk.Label(frame, text="Bloques visibles al presionar X:", font=("Segoe UI", 9, "bold")).pack(anchor=tk.W, pady=(0, 4))
 
         grid = ttk.Frame(frame)
         grid.pack(fill=tk.BOTH, expand=True)
@@ -1023,7 +1086,7 @@ class MiMinecraftLauncherJava:
         for i, (clave, nombre) in enumerate(XRAY_BLOQUES_KEYS):
             v = tk.BooleanVar(value=cfg.get(clave, True))
             vars_bloques[clave] = v
-            ttk.Checkbutton(grid, text=nombre, variable=v).grid(row=i // 2, column=i % 2, sticky="w", padx=(0, 10), pady=2)
+            ttk.Checkbutton(grid, text=nombre, variable=v).grid(row=i // 2, column=i % 2, sticky="w", padx=(0, 8), pady=1)
 
         def _guardar():
             nuevo = {"vision_nocturna": var_nv.get()}
@@ -1035,9 +1098,8 @@ class MiMinecraftLauncherJava:
             win.destroy()
             messagebox.showinfo("X-Ray configurado", "Los cambios se aplicaron en xray_config.json.")
 
-        ttk.Button(frame, text="Guardar configuración", style="Accent.TButton", command=_guardar).pack(fill=tk.X, pady=(10, 0))
-
-    # --- WAYPOINTS Y PORTALES NETHER ---
+        ttk.Button(frame, text="Guardar configuración", style="Accent.TButton", command=_guardar).pack(fill=tk.X, pady=(8, 0))
+# --- WAYPOINTS Y PORTALES NETHER ---
     def _ruta_waypoints(self):
         return os.path.join(self.obtener_dir_instancia(), "waypoints.json")
 
@@ -1615,7 +1677,6 @@ class MiMinecraftLauncherJava:
         if lineas_clave:
             resumen += "\n\nDetalle técnico:\n" + "\n".join(lineas_clave)
         return resumen
-      
 # --- SKIN PRO ---
     def refrescar_galeria_skins(self):
         if not hasattr(self, "combo_galeria_skins"):
@@ -1701,7 +1762,7 @@ class MiMinecraftLauncherJava:
 
     def actualizar_texto_skin(self):
         if self.skin_activa and self.skin_nombre:
-            nombre = self.skin_nombre if len(self.skin_nombre) <= 28 else self.skin_nombre[:25] + "..."
+            nombre = self.skin_nombre if len(self.skin_nombre) <= 26 else self.skin_nombre[:23] + "..."
             lado = "Espalda" if self.skin_vista_espalda else "Frente"
             self.lbl_skin.config(
                 text=f"Activa: {nombre} ({lado})\nSe aplicará automáticamente al iniciar.",
@@ -1750,7 +1811,7 @@ class MiMinecraftLauncherJava:
         ruta_skin = self._ruta_skin_instancia()
         if not self.skin_activa or not os.path.exists(ruta_skin):
             self.preview_skin_img = None
-            self.canvas_skin.create_text(33, 52, text="Sin\nskin", fill=FG_MUTED, font=("Segoe UI", 9), justify=tk.CENTER)
+            self.canvas_skin.create_text(29, 45, text="Sin\nskin", fill=FG_MUTED, font=("Segoe UI", 8), justify=tk.CENTER)
             return
 
         try:
@@ -1801,10 +1862,10 @@ class MiMinecraftLauncherJava:
                     self._dibujar_region_skin(src, preview, w, h, 12, 36, 4, 12, 8, 20)
 
             self.preview_skin_img = preview
-            self.canvas_skin.create_image(33, 52, image=self.preview_skin_img, anchor=tk.CENTER)
+            self.canvas_skin.create_image(29, 45, image=self.preview_skin_img, anchor=tk.CENTER)
         except Exception:
             self.preview_skin_img = None
-            self.canvas_skin.create_text(33, 52, text="Vista\nerror", fill=FG_ERR, font=("Segoe UI", 8), justify=tk.CENTER)
+            self.canvas_skin.create_text(29, 45, text="Vista\nerror", fill=FG_ERR, font=("Segoe UI", 8), justify=tk.CENTER)
 
     def elegir_skin_png(self):
         ruta = filedialog.askopenfilename(
@@ -1824,7 +1885,7 @@ class MiMinecraftLauncherJava:
                 messagebox.showwarning(
                     "Dimensiones no válidas",
                     f"La imagen mide {ancho}x{alto}.\n"
-                    f"Eso parece una imagen normal/foto y no una textura desplegada de Minecraft.\n"
+                    f"Eso parece una foto o captura normal y no una textura desplegada de Minecraft.\n"
                     f"Usa el botón Descargar de NameMC/Skindex (o 'Bajar Nick') para obtener un .png de 64x64."
                 )
                 return
@@ -2022,7 +2083,7 @@ class MiMinecraftLauncherJava:
                         return os.path.join(root_dir, exe_java)
         return None
 
-# --- AGENTE Y MAPEADOS VANILLA ---
+    # --- AGENTE Y MAPEADOS VANILLA ---
     def _peticion_privada_release(self, token):
         url_api = (
             "https://" + "api." + "github.com/repos/"
@@ -2144,8 +2205,7 @@ class MiMinecraftLauncherJava:
             return ruta_map if os.path.exists(ruta_map) else None
         except Exception:
             return None
-
-    # --- CALCULADORA Y RADAR ---
+# --- CALCULADORA Y RADAR ---
     def al_cambiar_mineral_radar(self, event=None):
         if self.ultima_dimension:
             self.preferencia_mineral_dim[self.ultima_dimension] = self.combo_mineral_radar.get()
@@ -2156,9 +2216,9 @@ class MiMinecraftLauncherJava:
         datos = MINERALES_DATA.get(nombre)
         if datos:
             texto = (
-                f"• Dimensión: {datos['dimension']}  |  Rango total: Y {datos['min_y']} a Y {datos['max_y']}\n"
+                f"• Dimensión: {datos['dimension']}  |  Rango: Y {datos['min_y']} a Y {datos['max_y']}\n"
                 f"• Mejor altura: {datos['optimo']}\n"
-                f"• Dato: {datos['consejo']}"
+                f"• Consejo: {datos['consejo']}"
             )
             self.lbl_info_mineral.config(text=texto)
 
@@ -2304,7 +2364,7 @@ class MiMinecraftLauncherJava:
         self.ultima_pos = (px, py, pz, dim_raw, bioma)
         self.minerales_en_vivo = minerales_scan
         self.lbl_pos_radar.config(
-            text=f"Posición ({dim_actual}): X:{px} Y:{py} Z:{pz} | {bioma}",
+            text=f"Pos ({dim_actual}): X:{px} Y:{py} Z:{pz} | {bioma}",
             foreground=FG_OK
         )
         self.lbl_mini_pos.config(text=f"{dim_actual} | X:{px} Y:{py} Z:{pz}")
@@ -2379,19 +2439,19 @@ class MiMinecraftLauncherJava:
         candidatos.sort(key=lambda item: item[0])
 
         if not candidatos:
-            msg_extra = " expuestas en cuevas" if solo_expuestos else ""
-            msg = f"Sin vetas reales{msg_extra} de '{filtro}' (±18m)."
+            msg_extra = " expuestas" if solo_expuestos else ""
+            msg = f"Sin vetas{msg_extra} de '{filtro}' (±18m)."
             self.lbl_resultado_radar.config(text=msg, foreground=FG_MUTED)
             self.lbl_mini_ores.config(text=msg, foreground=FG_MUTED)
             return
 
-        lineas = [f"Objetivos reales más cercanos ({filtro}):\n"]
+        lineas = [f"Objetivos más cercanos ({filtro}):\n"]
         lineas_mini = [f"Filtro: {filtro}"]
-        for i, (dist, cat, vx, vy, vz, exp) in enumerate(candidatos[:6], 1):
+        for i, (dist, cat, vx, vy, vz, exp) in enumerate(candidatos[:5], 1):
             dir_txt = self._direccion_completa(px, py, pz, vx, vy, vz)
             etiqueta = f"[{cat[:4]}] " if filtro == "Todos" else ""
             marca = " [Cueva]" if exp else ""
-            texto_l = f"{i}. {etiqueta}X:{vx:>4} Y:{vy:>3} Z:{vz:>4} | {dist:>4}m | {dir_txt}{marca}"
+            texto_l = f"{i}. {etiqueta}X:{vx:>4} Y:{vy:>3} Z:{vz:>4} | {dist:>3}m | {dir_txt}{marca}"
             lineas.append(texto_l)
             if i <= 3:
                 lineas_mini.append(f"{i}. {vx},{vy},{vz} ({dist}m) {dir_txt}")
@@ -2399,7 +2459,7 @@ class MiMinecraftLauncherJava:
         self.lbl_resultado_radar.config(text="\n".join(lineas), foreground=FG_TEXT)
         self.lbl_mini_ores.config(text="\n".join(lineas_mini), foreground=FG_TEXT)
 
-# --- MODS POR INSTANCIA Y VERSIÓN ---
+    # --- MODS POR INSTANCIA Y VERSIÓN ---
     def abrir_carpeta_mods(self):
         version = self.combo_version.get().strip() or "26.3"
         dir_inst = self.obtener_dir_instancia()
@@ -2439,13 +2499,10 @@ class MiMinecraftLauncherJava:
                 pass
 
         if incompatibles:
-            lista = "\n".join(incompatibles[:6])
+            lista = "\n".join(incompatibles[:5])
             return messagebox.askyesno(
-                "Mods incompatibles detectados",
-                f"Tienes seleccionado el cargador {cargador}, pero en mods/{version_base}/ hay archivos de otro cargador:\n\n"
-                f"{lista}\n\n"
-                f"Si cambias el selector 'Cargador' a Forge/Fabric según corresponda, funcionarán.\n"
-                f"¿Deseas continuar de todos modos?"
+                "Mods incompatibles",
+                f"Cargador seleccionado: {cargador}, pero hay mods de otro cargador:\n\n{lista}\n\n¿Deseas continuar?"
             )
         return True
 
@@ -2606,7 +2663,7 @@ class MiMinecraftLauncherJava:
             texto = self._peticion_http_texto(SEEDCRACKERX_API, {"Accept": "application/vnd.github+json"})
             releases = json.loads(texto)
             if not isinstance(releases, list):
-                raise Exception("Respuesta inesperada de la API de GitHub.")
+                raise Exception("Respuesta inesperada de GitHub.")
 
             patron = re.compile(rf"(?<!\d){re.escape(version_mc)}(?!\d)")
             asset_encontrado = None
@@ -2638,9 +2695,9 @@ class MiMinecraftLauncherJava:
                 def preguntar_descarga():
                     ok = messagebox.askyesno(
                         "SeedCrackerX disponible",
-                        f"Se encontró una versión compatible para Minecraft {version_mc}:\n\n"
+                        f"Se encontró versión compatible para Minecraft {version_mc}:\n\n"
                         f"• Archivo: {aname}\n• Release: {tag}\n\n"
-                        f"¿Quieres descargarlo automáticamente en mods/{version_mc}/?"
+                        f"¿Quieres descargarlo en mods/{version_mc}/?"
                     )
                     if ok:
                         self.actualizar_estado(f"Descargando {aname}...")
@@ -2657,18 +2714,14 @@ class MiMinecraftLauncherJava:
             else:
                 lista_tags = "\n".join(f"• {t}" for t in ultimas_versiones) or "(No disponibles)"
                 self.root.after(0, lambda: messagebox.showinfo(
-                    "SeedCrackerX no disponible aún",
-                    f"El repositorio oficial (19MisterX98/SeedcrackerX) aún no tiene un .jar para Minecraft {version_mc}.\n\n"
-                    f"Últimas releases publicadas:\n{lista_tags}"
+                    "SeedCrackerX no disponible",
+                    f"El repositorio oficial aún no tiene .jar para Minecraft {version_mc}.\n\nReleases:\n{lista_tags}"
                 ))
                 self.actualizar_estado("Listo para jugar")
                 self.root.after(0, lambda: self.boton_seedcracker.config(state=tk.NORMAL))
 
         except Exception as e:
-            self.root.after(0, lambda: messagebox.showerror(
-                "Error al consultar SeedCrackerX",
-                f"No se pudo consultar GitHub:\n{e}"
-            ))
+            self.root.after(0, lambda: messagebox.showerror("Error", f"No se pudo consultar GitHub:\n{e}"))
             self.actualizar_estado("Listo para jugar")
             self.root.after(0, lambda: self.boton_seedcracker.config(state=tk.NORMAL))
 
@@ -2679,12 +2732,9 @@ class MiMinecraftLauncherJava:
             destino = os.path.join(carpeta_ver, nombre_jar)
             self._descargar_archivo(url_jar, destino, verificar_zip=True)
             self.root.after(0, self.refrescar_lista_mods)
-            self.root.after(0, lambda: messagebox.showinfo(
-                "Descarga completada",
-                f"{nombre_jar} se guardó en:\n{carpeta_ver}"
-            ))
+            self.root.after(0, lambda: messagebox.showinfo("Descarga completada", f"{nombre_jar} guardado."))
         except Exception as e:
-            self.root.after(0, lambda: messagebox.showerror("Error al descargar", str(e)))
+            self.root.after(0, lambda: messagebox.showerror("Error", str(e)))
         finally:
             self.actualizar_estado("Listo para jugar")
             self.root.after(0, lambda: self.boton_seedcracker.config(state=tk.NORMAL))
@@ -2790,12 +2840,9 @@ class MiMinecraftLauncherJava:
                     self.actualizar_estado(f"Buscando Forge para {version_base}...")
                     forge_ver = minecraft_launcher_lib.forge.find_forge_version(version_base)
                     if not forge_ver:
-                        raise Exception(
-                            f"No hay una versión oficial de Forge para Minecraft {version_base}.\n"
-                            f"Para esa versión usa Fabric o prueba con una versión compatible con Forge (ej. 1.20.1)."
-                        )
+                        raise Exception(f"No hay Forge oficial para Minecraft {version_base}. Usa Fabric.")
                     if not minecraft_launcher_lib.forge.supports_automatic_install(forge_ver):
-                        raise Exception(f"Forge {forge_ver} no soporta instalación automática en este sistema.")
+                        raise Exception(f"Forge {forge_ver} no soporta instalación automática.")
                     self.actualizar_estado(f"Instalando Forge {forge_ver}...")
                     minecraft_launcher_lib.forge.install_forge_version(
                         forge_ver,
@@ -2825,7 +2872,7 @@ class MiMinecraftLauncherJava:
             major_java = self._leer_java_major_version(version_base)
             ruta_java = self._buscar_java_local(major_java)
             if major_java and not ruta_java:
-                self.actualizar_estado(f"Descargando Java {major_java} para {version_base}...")
+                self.actualizar_estado(f"Descargando Java {major_java}...")
                 minecraft_launcher_lib.install.install_minecraft_version(
                     version_base,
                     self.directorio_juego,
@@ -2883,12 +2930,12 @@ class MiMinecraftLauncherJava:
                 diagnostico = self._diagnosticar_crash(dir_inst, resultado.stdout, resultado.stderr)
                 with open(ruta_log, "w", encoding="utf-8") as f:
                     f.write("DIAGNÓSTICO:\n" + diagnostico + "\n\n")
-                    f.write("COMANDO EJECUTADO:\n" + " ".join(comando) + "\n\n")
+                    f.write("COMANDO:\n" + " ".join(comando) + "\n\n")
                     f.write("SALIDA:\n" + resultado.stdout + "\n\n")
                     f.write("ERRORES:\n" + resultado.stderr)
                 self.root.after(0, lambda d=diagnostico, r=ruta_log: messagebox.showerror(
                     "Minecraft se cerró con error",
-                    f"Diagnóstico automático:\n{d}\n\nRegistro completo en:\n{r}"
+                    f"Diagnóstico automático:\n{d}\n\nRegistro en:\n{r}"
                 ))
             self.root.after(0, self.refrescar_lista_mundos)
             self.actualizar_estado("Listo para jugar")
