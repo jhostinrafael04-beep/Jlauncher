@@ -27,7 +27,7 @@ try:
     BUILD_NUM = int(getattr(build_info, "BUILD_NUM", 0))
     CLAVE_PUBLICA_ED25519_B64 = getattr(build_info, "CLAVE_PUBLICA_ED25519_B64", "")
     CERT_THUMBPRINT_ESPERADO = getattr(build_info, "CERT_THUMBPRINT_ESPERADO", "")
-    EXIGIR_INTERNET_SIEMPRE = getattr(build_info, "MODO_ESTRICTO_ONLINE", False)
+    EXIGIR_INTERNET_SIEMPRE = bool(getattr(build_info, "MODO_ESTRICTO_ONLINE", False))
 except ImportError:
     BUILD_ID = "dev"
     BUILD_NUM = 0
@@ -139,7 +139,8 @@ def _validar_sello_local(updater_mod):
     if not os.path.exists(ruta):
         raise SecurityError("Primera verificación requerida.\nConéctate a internet para validar el launcher.")
     try:
-        raw = open(ruta, "rb").read()
+        with open(ruta, "rb") as f:
+            raw = f.read()
         info = json.loads(_dpapi_desproteger(raw).decode("utf-8"))
     except SecurityError:
         raise
@@ -156,14 +157,17 @@ def _validar_sello_local(updater_mod):
 def _validar_url_oficial(url: str):
     if not url.startswith("https://"):
         raise SecurityError("Solo se permiten conexiones HTTPS.")
+    url_low = url.lower()
+    repo_low = GITHUB_REPO.lower()
     permitidas = (
-        URL_BASE_REPO,
-        f"https://github.com/{GITHUB_REPO}/",
-        f"https://raw.githubusercontent.com/{GITHUB_REPO}/",
+        f"https://api.github.com/repos/{repo_low}/",
+        f"https://github.com/{repo_low}/",
+        f"https://raw.githubusercontent.com/{repo_low}/",
         "https://objects.githubusercontent.com/",
         "https://release-assets.githubusercontent.com/",
+        "https://github-releases.githubusercontent.com/",
     )
-    if not url.startswith(permitidas):
+    if not url_low.startswith(permitidas):
         raise SecurityError(f"Origen bloqueado (fuera de tu repositorio):\n{url}")
 
 
