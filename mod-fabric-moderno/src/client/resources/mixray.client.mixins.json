@@ -5,8 +5,7 @@
   "client": [
     "BlockMixin",
     "LightmapMixin",
-    "ClientTickMixin",
-    "HologramRenderMixin"
+    "ClientTickMixin"
   ],
   "injectors": {
     "defaultRequire": 1
