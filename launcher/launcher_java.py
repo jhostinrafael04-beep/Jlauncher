@@ -1007,7 +1007,42 @@ class MiMinecraftLauncherJava:
         pass
 
     def elegir_skin_png(self):
-        pass
+        ruta = filedialog.askopenfilename(
+            title="Selecciona tu Skin de Minecraft (.png)",
+            filetypes=[("Imagen PNG de Skin", "*.png")]
+        )
+        if not ruta:
+            return
+        try:
+            with open(ruta, "rb") as f:
+                cabecera = f.read(24)
+            if len(cabecera) < 24 or cabecera[:8] != b"\x89PNG\r\n\x1a\n":
+                messagebox.showerror("Archivo inválido", "El archivo seleccionado no es un PNG válido.")
+                return
+            ancho, alto = struct.unpack(">II", cabecera[16:24])
+            if ancho < 64 or (ancho != alto and ancho != alto * 2):
+                messagebox.showwarning(
+                    "Dimensiones no válidas",
+                    f"La imagen mide {ancho}x{alto}.\n"
+                    f"Usa un archivo de skin desplegado estándar de Minecraft (64x64 o 64x32)."
+                )
+                return
+
+            nombre_arch = os.path.basename(ruta)
+            ruta_gal = os.path.join(self.dir_galeria_skins, nombre_arch)
+            shutil.copy2(ruta, ruta_gal)
+
+            destino = self._ruta_skin_instancia()
+            os.makedirs(os.path.dirname(destino), exist_ok=True)
+            shutil.copy2(ruta, destino)
+            self.skin_activa = True
+            self.skin_nombre = nombre_arch
+            self.actualizar_preview_skin()
+            self.refrescar_galeria_skins()
+            self.guardar_config()
+            messagebox.showinfo("Skin Aplicada", f"Se ha cargado la skin '{nombre_arch}' correctamente.")
+        except Exception as e:
+            messagebox.showerror("Error al cargar Skin", f"No se pudo leer la imagen:\n{e}")
 
     def quitar_skin(self):
         self.skin_activa = False
