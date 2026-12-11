@@ -61,7 +61,7 @@ public class Holograma3D {
             int textCol = 0xFFFFFFFF;
 
             if ("water".equals(tipo)) {
-                estado = Blocks.BLUE_STAINED_GLASS.defaultBlockState();
+                estado = Blocks.STAINED_GLASS.get(DyeColor.BLUE).defaultBlockState();
                 texTint = 0x8C93C5FD;
                 stroke = 0xAA3B82F6;
                 label = "AGUA";
@@ -73,7 +73,7 @@ public class Holograma3D {
                 label = "CRISTAL";
                 textCol = 0xFF7DD3FC;
             } else if ("bed".equals(tipo)) {
-                estado = Blocks.RED_WOOL.defaultBlockState();
+                estado = Blocks.WOOL.get(DyeColor.RED).defaultBlockState();
                 texTint = 0x99FFFFFF;
                 stroke = 0xCCEF4444;
                 label = "CAMA";
@@ -127,7 +127,7 @@ public class Holograma3D {
                 label = "REDSTONE";
                 textCol = 0xFFFDA4AF;
             } else if ("mob_spot".equals(tipo)) {
-                estado = Blocks.PURPLE_STAINED_GLASS.defaultBlockState();
+                estado = Blocks.STAINED_GLASS.get(DyeColor.PURPLE).defaultBlockState();
                 texTint = 0x80E9D5FF;
                 stroke = 0xAAA855F7;
                 label = "MOBS";
@@ -139,7 +139,7 @@ public class Holograma3D {
                 label = "MAGMA";
                 textCol = 0xFFFDBA74;
             } else if ("lava".equals(tipo)) {
-                estado = Blocks.ORANGE_STAINED_GLASS.defaultBlockState();
+                estado = Blocks.STAINED_GLASS.get(DyeColor.ORANGE).defaultBlockState();
                 texTint = 0x96FED7AA;
                 stroke = 0xCCFB923C;
                 label = "LAVA";
