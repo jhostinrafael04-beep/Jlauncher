@@ -1,6 +1,9 @@
+import json
 import math
+import os
 import tkinter as tk
 from tkinter import ttk, messagebox
+
 
 class PanelWaypoints:
     def __init__(self, parent, launcher_app):
@@ -11,6 +14,13 @@ class PanelWaypoints:
         self.cargar_waypoints()
 
     def _construir_ui(self):
+        bg_input = getattr(self.app, "BG_INPUT", "#2a303c")
+        fg_text = getattr(self.app, "FG_TEXT", "#f3f4f6")
+        accent = getattr(self.app, "ACCENT", "#10b981")
+        border = getattr(self.app, "BORDER", "#374151")
+        fg_ok = getattr(self.app, "FG_OK", "#34d399")
+        es_privada = getattr(self.app, "ES_PRIVADA", True)
+
         marco_wp_add = ttk.LabelFrame(self.parent, text="Guardar Marcador / Waypoint", padding=(10, 8))
         marco_wp_add.pack(fill=tk.X, pady=(0, 8))
 
@@ -35,7 +45,7 @@ class PanelWaypoints:
         ttk.Label(fila_wp2, text="Z:").pack(side=tk.LEFT)
         self.wp_z = ttk.Entry(fila_wp2, width=8)
         self.wp_z.pack(side=tk.LEFT, padx=(4, 8))
-        if self.app.ES_PRIVADA:
+        if es_privada:
             ttk.Button(fila_wp2, text="Usar pos. actual", command=self.rellenar_waypoint_actual).pack(side=tk.RIGHT)
 
         fila_wp3 = ttk.Frame(marco_wp_add)
@@ -48,9 +58,9 @@ class PanelWaypoints:
 
         self.lista_wp_box = tk.Listbox(
             marco_wp_list, height=9,
-            bg=self.app.BG_INPUT, fg=self.app.FG_TEXT,
-            selectbackground=self.app.ACCENT, selectforeground="#0b1116",
-            borderwidth=0, highlightthickness=1, highlightbackground=self.app.BORDER,
+            bg=bg_input, fg=fg_text,
+            selectbackground=accent, selectforeground="#0b1116",
+            borderwidth=0, highlightthickness=1, highlightbackground=border,
             font=("Consolas", 9)
         )
         self.lista_wp_box.pack(fill=tk.BOTH, expand=True, pady=(0, 8))
@@ -59,7 +69,7 @@ class PanelWaypoints:
         self.lbl_wp_info = ttk.Label(
             marco_wp_list,
             text="Selecciona un Waypoint para ver su coordenada equivalente de Portal Nether (X÷8, Z÷8).",
-            wraplength=500, justify=tk.LEFT, foreground=self.app.FG_OK, font=("Consolas", 9)
+            wraplength=500, justify=tk.LEFT, foreground=fg_ok, font=("Consolas", 9)
         )
         self.lbl_wp_info.pack(fill=tk.X)
 
@@ -145,7 +155,7 @@ class PanelWaypoints:
         else:
             lineas.append(f"Coordenada en End: X: {wp['x']} Y: {wp['y']} Z: {wp['z']}")
 
-        if self.app.ES_PRIVADA and self.app.ultima_pos:
+        if getattr(self.app, "ES_PRIVADA", True) and self.app.ultima_pos:
             px, py, pz, dim_raw, _ = self.app.ultima_pos
             dim_jug = self.app._normalizar_dimension(dim_raw)
             if dim_jug == wp["dim"]:
