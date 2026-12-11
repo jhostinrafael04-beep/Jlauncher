@@ -1,3 +1,4 @@
+import os
 import sys
 import tkinter as tk
 from tkinter import messagebox
@@ -7,7 +8,7 @@ import updater
 import launcher_java
 
 
-def _mostrar_error_fatal(mensaje: str):
+def _error_fatal(mensaje: str):
     root = tk.Tk()
     root.withdraw()
     messagebox.showerror("Acceso bloqueado", mensaje)
@@ -16,25 +17,21 @@ def _mostrar_error_fatal(mensaje: str):
 
 
 def main():
-    # 1. Validar que el .exe no haya sido alterado localmente
     try:
         seguridad.verificar_integridad_exe()
     except seguridad.SecurityError as e:
-        _mostrar_error_fatal(f"Integridad comprometida:\n{e}")
+        _error_fatal(f"Integridad del ejecutable comprometida:\n{e}")
 
-    # 2. Validar estado remoto firmado en GitHub (bloqueo desde otro PC)
     token = updater.obtener_token() if hasattr(updater, "obtener_token") else None
     try:
         seguridad.verificar_estado_remoto(token=token)
     except seguridad.SecurityError as e:
-        _mostrar_error_fatal(str(e))
+        _error_fatal(str(e))
 
-    # 3. Reemplazar el actualizador en memoria sin editar updater.py
+    # Reemplazar actualizador y validar JUGAR + JARs descargados sin tocar updater.py ni launcher_java.py
     updater.iniciar_actualizacion = lambda app: seguridad.ejecutar_actualizacion_segura(app, updater)
 
-    # 4. Revalidar estado remoto cada vez que se presione JUGAR (sin editar launcher_java.py)
-    jugar_original = launcher_java.MiMinecraftLauncherJava.iniciar_proceso_juego
-
+    jugar_orig = launcher_java.MiMinecraftLauncherJava.iniciar_proceso_juego
     def iniciar_proceso_seguro(self):
         try:
             seguridad.verificar_integridad_exe()
@@ -43,11 +40,20 @@ def main():
             self.boton_jugar.config(state=tk.DISABLED)
             messagebox.showerror("Launcher bloqueado", str(e), parent=self.root)
             return
-        return jugar_original(self)
-
+        return jugar_orig(self)
     launcher_java.MiMinecraftLauncherJava.iniciar_proceso_juego = iniciar_proceso_seguro
 
-    # 5. Iniciar tu interfaz exactamente igual que antes
+    # Validar mixray-*.jar descargado contra manifest.sig
+    mixray_orig = launcher_java.MiMinecraftLauncherJava.sincronizar_mixray_desde_release
+    def mixray_seguro(self, dir_instancia, version_base, cargador="Fabric"):
+        mixray_orig(self, dir_instancia, version_base, cargador)
+        carpeta = os.path.join(dir_instancia, "mods", version_base)
+        if os.path.isdir(carpeta):
+            for f in os.listdir(carpeta):
+                if f.startswith("mixray-") and f.endswith(".jar"):
+                    seguridad.verificar_manifest_y_sha256(os.path.join(carpeta, f), f, token=token)
+    launcher_java.MiMinecraftLauncherJava.sincronizar_mixray_desde_release = mixray_seguro
+
     ventana = tk.Tk()
     launcher_java.MiMinecraftLauncherJava(ventana)
     ventana.mainloop()
