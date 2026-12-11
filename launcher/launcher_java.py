@@ -292,7 +292,7 @@ class MiMinecraftLauncherJava:
             )
         except Exception:
             pass
-def _configurar_tema_oscuro(self, base_dir):
+    def _configurar_tema_oscuro(self, base_dir):
         self.root.configure(bg=BG_MAIN)
         self.root.option_add("*TCombobox*Listbox.background", BG_INPUT)
         self.root.option_add("*TCombobox*Listbox.foreground", FG_TEXT)
@@ -552,7 +552,7 @@ def _configurar_tema_oscuro(self, base_dir):
         else:
             self.root.attributes("-alpha", 1.0)
             self.root.attributes("-topmost", self.var_topmost.get())
-def crear_interfaz(self):
+    def crear_interfaz(self):
         self.barra_sup = ttk.Frame(self.root, style="Main.TFrame", padding=(10, 5, 10, 2))
         self.barra_sup.pack(fill=tk.X)
         ttk.Button(
@@ -998,7 +998,6 @@ def crear_interfaz(self):
                 foreground=FG_MUTED
             )
             self.lbl_resultado_radar.pack(fill=tk.BOTH, expand=True, pady=(3, 0))
-
             # Pestaña Granjas Eficientes
             self.panel_granjas = granjas.PanelGranjas(
                 tab_granjas,
@@ -1098,7 +1097,7 @@ def crear_interfaz(self):
             win.destroy()
             messagebox.showinfo("X-Ray configurado", "Los cambios se aplicaron en xray_config.json.")
 
-        ttk.Button(frame, text="Guardar configuración", style="Accent.TButton", command=_guardar).pack(fill=tk.X, pady=(8, 0))
+        ttk.Button(frame, text="Guardar configuración", style="Accent.TButton", command=_guardar).pack(fill=tk.X, pady=(8, 0)) 
 # --- WAYPOINTS Y PORTALES NETHER ---
     def _ruta_waypoints(self):
         return os.path.join(self.obtener_dir_instancia(), "waypoints.json")
@@ -1677,7 +1676,7 @@ def crear_interfaz(self):
         if lineas_clave:
             resumen += "\n\nDetalle técnico:\n" + "\n".join(lineas_clave)
         return resumen
-# --- SKIN PRO ---
+        # --- SKIN PRO ---
     def refrescar_galeria_skins(self):
         if not hasattr(self, "combo_galeria_skins"):
             return
@@ -2205,7 +2204,7 @@ def crear_interfaz(self):
             return ruta_map if os.path.exists(ruta_map) else None
         except Exception:
             return None
-# --- CALCULADORA Y RADAR ---
+            # --- CALCULADORA Y RADAR ---
     def al_cambiar_mineral_radar(self, event=None):
         if self.ultima_dimension:
             self.preferencia_mineral_dim[self.ultima_dimension] = self.combo_mineral_radar.get()
