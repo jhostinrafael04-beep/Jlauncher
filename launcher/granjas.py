@@ -96,12 +96,13 @@ def _plano_hierro_rapida():
         b.append((x, 1, -1, "bed", "S"))
     b.append((0, 0, 2, "solid", ""))
     b.append((0, 1, 2, "mob_spot", "N"))
+    b.append((0, 3, 2, "solid", ""))
     for y in (1, 2):
         for x in (-2, 2):
             for z in range(-2, 2):
-                b.append((x, y, z, "solid", ""))
+                b.append((x, y, z, "glass", ""))
         for x in range(-1, 2):
-            b.append((x, y, -2, "solid", ""))
+            b.append((x, y, -2, "glass", ""))
     for x in range(-2, 3):
         for z in range(-2, 3):
             b.append((x, 3, z, "solid", ""))
@@ -117,6 +118,69 @@ def _plano_hierro_rapida():
     b.append((2, 4, 2, "sign", ""))
     b.append((1, 4, 2, "sign", ""))
     b.append((2, 5, 2, "lava", ""))
+    return b
+
+
+def _plano_hierro_mega():
+    b = []
+    # Matadero central 3x3 con tolvas, carteles y lava
+    for x in range(-1, 2):
+        for z in range(-1, 2):
+            b.append((x, 0, z, "hopper", "E"))
+    b.append((2, 0, 0, "chest", "N"))
+    b.append((2, 0, 1, "chest", "N"))
+    for x in range(-1, 2):
+        for z in range(-1, 2):
+            b.append((x, 1, z, "sign", ""))
+    b.append((0, 2, 0, "lava", ""))
+
+    # Tubo de caída central
+    for y in range(1, 6):
+        for x in range(-2, 3):
+            for z in range(-2, 3):
+                if (abs(x) == 2 or abs(z) == 2) and not (abs(x) == 2 and abs(z) == 2):
+                    b.append((x, y, z, "glass", ""))
+
+    # 4 canales de spawn y agua (N, S, E, O)
+    for d in range(2, 7):
+        for w in range(-1, 2):
+            b.append((w, 5, -d, "solid", ""))
+            b.append((w, 5, d, "solid", ""))
+            b.append((-d, 5, w, "solid", ""))
+            b.append((d, 5, w, "solid", ""))
+        for w in (-2, 2):
+            b.append((w, 6, -d, "solid", ""))
+            b.append((w, 7, -d, "leaves", ""))
+            b.append((w, 6, d, "solid", ""))
+            b.append((w, 7, d, "leaves", ""))
+            b.append((-d, 6, w, "solid", ""))
+            b.append((-d, 7, w, "leaves", ""))
+            b.append((d, 6, w, "solid", ""))
+            b.append((d, 7, w, "leaves", ""))
+
+    # Fuentes de agua en los extremos
+    for w in range(-1, 2):
+        b.append((w, 6, -6, "water", "S"))
+        b.append((w, 6, 6, "water", "N"))
+        b.append((-6, 6, w, "water", "E"))
+        b.append((6, 6, w, "water", "O"))
+        b.append((w, 6, -7, "solid", ""))
+        b.append((w, 7, -7, "leaves", ""))
+        b.append((w, 6, 7, "solid", ""))
+        b.append((w, 7, 7, "leaves", ""))
+        b.append((-7, 6, w, "solid", ""))
+        b.append((-7, 7, w, "leaves", ""))
+        b.append((7, 6, w, "solid", ""))
+        b.append((7, 7, w, "leaves", ""))
+
+    # 4 cápsulas de aldeanos + zombi en las 4 esquinas
+    for sx, sz, dir_z in [(-5, -5, "S"), (5, -5, "S"), (-5, 5, "N"), (5, 5, "N")]:
+        for dx in range(-1, 2):
+            b.append((sx + dx, 2, sz, "solid", ""))
+            b.append((sx + dx, 3, sz, "bed", dir_z))
+            b.append((sx + dx, 4, sz, "glass", ""))
+        b.append((sx, 2, sz + (2 if sz < 0 else -2), "solid", ""))
+        b.append((sx, 3, sz + (2 if sz < 0 else -2), "mob_spot", dir_z))
     return b
 
 
@@ -137,7 +201,212 @@ def _plano_aldeanos():
                         b.append((x, y, z, "glass", ""))
     for x in (-2, -1, 1, 2):
         b.append((x, 0, 7, "bed", "N"))
-    b.append((0, -2, 6, "water", "E"))
+    b.append((0, -1, 6, "water", "E"))
+    b.append((1, -1, 6, "water", "E"))
+    b.append((2, -1, 6, "rail", "E"))
+    return b
+
+
+def _plano_raids_moderna():
+    b = []
+    # Zona inferior de golpeo y recogida segura
+    for x in range(-2, 3):
+        for z in range(-2, 3):
+            b.append((x, 0, z, "hopper" if (abs(x) <= 1 and abs(z) <= 1) else "solid", "S"))
+    b.append((0, 0, 3, "chest", "N"))
+    b.append((1, 0, 3, "chest", "N"))
+    for x in range(-1, 2):
+        b.append((x, 1, 2, "trapdoor", "S"))
+    b.append((0, 1, -3, "bed", "N"))
+    b.append((0, 2, -3, "mob_spot", "S"))
+    for x in (-1, 1):
+        b.append((x, 2, -3, "glass", ""))
+    b.append((0, 3, -3, "solid", ""))
+
+    # Tubo de caída 3x3
+    for y in range(2, 10):
+        for x in range(-2, 3):
+            for z in range(-2, 3):
+                if abs(x) == 2 or abs(z) == 2:
+                    if not (y == 2 and z == 2 and abs(x) <= 1):
+                        b.append((x, y, z, "glass", ""))
+
+    # Plataforma superior 9x9 con agua hacia el centro y lava para Ravagers
+    for x in range(-4, 5):
+        for z in range(-4, 5):
+            if abs(x) <= 1 and abs(z) <= 1:
+                continue
+            b.append((x, 10, z, "solid", ""))
+            if abs(x) == 4 or abs(z) == 4:
+                b.append((x, 11, z, "solid", ""))
+                b.append((x, 12, z, "leaves", ""))
+    for cx, cz in [(-3, -3), (3, -3), (-3, 3), (3, 3)]:
+        b.append((cx, 11, cz, "water", ""))
+    b.append((0, 12, 0, "sign", ""))
+    b.append((0, 13, 0, "lava", ""))
+    return b
+
+
+def _plano_raids_stacking():
+    b = []
+    # Base inferior de golpeo 1x1 + tolvas
+    for x in range(-2, 3):
+        for z in range(-2, 3):
+            b.append((x, 0, z, "solid", ""))
+    b.append((0, 0, 0, "hopper", "S"))
+    b.append((0, 0, 1, "hopper", "S"))
+    b.append((0, 0, 2, "chest", "N"))
+    b.append((0, 1, 1, "trapdoor", "S"))
+
+    # Tubo de caída 1x1
+    for y in range(1, 11):
+        for dx, dz in [(-1, 0), (1, 0), (0, -1), (0, 1)]:
+            if not (y == 1 and dz == 1):
+                b.append((dx, y, dz, "glass", ""))
+
+    # Cápsulas de aldea escalonadas (Stacking)
+    for sx, sy in [(-3, 4), (3, 8)]:
+        b.append((sx, sy, 0, "solid", ""))
+        b.append((sx, sy + 1, 0, "bed", "N"))
+        b.append((sx, sy + 1, 1, "mob_spot", "N"))
+        b.append((sx, sy + 2, 0, "glass", ""))
+
+    # Plataforma superior 7x7 de raids con hojas anti-spawn
+    for x in range(-3, 4):
+        for z in range(-3, 4):
+            if x == 0 and z == 0:
+                continue
+            b.append((x, 11, z, "solid", ""))
+            if abs(x) == 3 or abs(z) == 3:
+                b.append((x, 12, z, "solid", ""))
+                b.append((x, 13, z, "leaves", ""))
+    b.append((-2, 12, -2, "water", ""))
+    b.append((2, 12, 2, "water", ""))
+    return b
+
+
+def _plano_enderman_xp():
+    b = []
+    # Zona inferior segura con tolvas 3x3 y techo 2 de alto
+    for x in range(-2, 3):
+        for z in range(-2, 3):
+            b.append((x, 0, z, "hopper" if (abs(x) <= 1 and abs(z) <= 1) else "solid", "S"))
+    b.append((0, 0, 3, "chest", "N"))
+    b.append((1, 0, 3, "chest", "N"))
+    for x in range(-2, 3):
+        b.append((x, 1, 2, "trapdoor", "S"))
+        b.append((x, 3, 3, "solid", ""))
+    for y in range(1, 7):
+        for x in range(-2, 3):
+            for z in range(-2, 3):
+                if abs(x) == 2 or abs(z) == 2:
+                    if not (y <= 2 and z == 2 and abs(x) <= 1):
+                        b.append((x, y, z, "glass", ""))
+
+    # Plataforma superior de spawn con trampillas abiertas y Endermite
+    for x in range(-5, 6):
+        for z in range(-5, 6):
+            if abs(x) <= 1 and abs(z) <= 1:
+                continue
+            b.append((x, 7, z, "solid", ""))
+    for x in range(-1, 2):
+        for z in range(-1, 2):
+            if abs(x) == 1 or abs(z) == 1:
+                b.append((x, 7, z, "trapdoor", ""))
+    b.append((0, 10, 0, "rail", ""))
+    b.append((0, 11, 0, "mob_spot", ""))
+    b.append((0, 12, 0, "carpet", ""))
+    return b
+
+
+def _plano_oro_nether():
+    b = []
+    # Recogida inferior (Entity Cramming / Looting)
+    for x in range(-1, 2):
+        for z in range(-1, 2):
+            b.append((x, 0, z, "hopper", "E"))
+            b.append((x, 1, z, "rail", ""))
+    b.append((2, 0, 0, "chest", "N"))
+    b.append((2, 0, 1, "chest", "N"))
+
+    # Tubo de caída 3x3
+    for y in range(1, 6):
+        for x in range(-2, 3):
+            for z in range(-2, 3):
+                if abs(x) == 2 or abs(z) == 2:
+                    b.append((x, y, z, "glass", ""))
+
+    # Anillos de magma + trampillas + Huevo de tortuga central
+    for x in range(-5, 6):
+        for z in range(-5, 6):
+            dist = max(abs(x), abs(z))
+            if dist >= 3:
+                b.append((x, 6, z, "magma", ""))
+            elif dist == 2:
+                b.append((x, 6, z, "trapdoor", ""))
+    b.append((0, 6, 0, "solid", ""))
+    b.append((0, 7, 0, "turtle_egg", ""))
+    return b
+
+
+def _plano_polvora_creepers():
+    b = []
+    # Base de recogida con hogueras y tolvas
+    for x in range(-1, 2):
+        for z in range(-1, 2):
+            b.append((x, 0, z, "hopper", "E"))
+            b.append((x, 1, z, "campfire", ""))
+    b.append((2, 0, 0, "chest", "N"))
+
+    # 2 pisos de spawn exclusivos para Creepers (techo de trampillas + alfombras + gato)
+    for base_y in (2, 5):
+        for x in range(-4, 5):
+            for z in range(-4, 5):
+                if abs(x) <= 1 and abs(z) <= 1:
+                    if abs(x) == 1 or abs(z) == 1:
+                        b.append((x, base_y, z, "trapdoor", ""))
+                    continue
+                b.append((x, base_y, z, "solid", ""))
+                b.append((x, base_y + 2, z, "trapdoor", ""))
+                if (x + z) % 2 == 0:
+                    b.append((x, base_y + 1, z, "carpet", ""))
+        b.append((0, base_y + 1, 2, "mob_spot", "N"))
+    return b
+
+
+def _plano_torre_mobs():
+    b = []
+    # Base 2x2 con tolvas y hogueras
+    for x in (-1, 0):
+        for z in (-1, 0):
+            b.append((x, 0, z, "hopper", "E"))
+            b.append((x, 1, z, "campfire", ""))
+    b.append((1, 0, 0, "chest", "N"))
+
+    # Tubo de caída
+    for y in range(1, 5):
+        for x in range(-2, 2):
+            for z in range(-2, 2):
+                if (x in (-2, 1) or z in (-2, 1)) and not (x in (-2, 1) and z in (-2, 1)):
+                    b.append((x, y, z, "glass", ""))
+
+    # 2 pisos hidráulicos en diamante con observadores centrales
+    for py in (5, 8):
+        for x in range(-4, 5):
+            for z in range(-4, 5):
+                if abs(x) + abs(z) <= 5:
+                    if x in (-1, 0) and z in (-1, 0):
+                        continue
+                    b.append((x, py, z, "solid", ""))
+        b.append((0, py + 1, 0, "observer", "U"))
+        b.append((0, py + 2, 0, "water", ""))
+
+    # Techo oscuro con hojas anti-spawn
+    for x in range(-5, 6):
+        for z in range(-5, 6):
+            if abs(x) + abs(z) <= 6:
+                b.append((x, 11, z, "solid", ""))
+                b.append((x, 12, z, "leaves", ""))
     return b
 
 
@@ -154,75 +423,8 @@ def _plano_cana_bambu():
         b.append((x, 2, 2, "redstone", ""))
         b.append((x, 1, -1, "glass", ""))
         b.append((x, 2, -1, "glass", ""))
-    b.append((4, -1, 0, "chest", "N"))
-    return b
-
-
-def _plano_enderman_xp():
-    b = []
-    for x in range(-2, 3):
-        for z in range(-2, 3):
-            b.append((x, 0, z, "hopper" if (abs(x) <= 1 and abs(z) <= 1) else "solid", "S"))
-    b.append((0, 0, 3, "chest", "N"))
-    for x in range(-4, 5):
-        for z in range(-4, 5):
-            if abs(x) <= 1 and abs(z) <= 1:
-                if abs(x) == 1 or abs(z) == 1:
-                    b.append((x, 4, z, "trapdoor", ""))
-            else:
-                b.append((x, 4, z, "solid", ""))
-    b.append((0, 7, 0, "mob_spot", ""))
-    return b
-
-
-def _plano_oro_nether():
-    b = []
-    for x in range(-5, 6):
-        for z in range(-5, 6):
-            dist = max(abs(x), abs(z))
-            if dist >= 3:
-                b.append((x, 3, z, "magma", ""))
-            elif dist == 2:
-                b.append((x, 3, z, "trapdoor", ""))
-    b.append((0, 3, 0, "solid", ""))
-    b.append((0, 4, 0, "turtle_egg", ""))
-    for x in range(-1, 2):
-        for z in range(-1, 2):
-            b.append((x, 0, z, "hopper", ""))
-    return b
-
-
-def _plano_polvora_creepers():
-    b = []
-    for x in range(-4, 5):
-        for z in range(-4, 5):
-            if abs(x) == 4 or abs(z) == 4:
-                b.append((x, 1, z, "trapdoor", ""))
-            else:
-                b.append((x, 1, z, "solid", ""))
-                b.append((x, 4, z, "trapdoor", ""))
-                if (x + z) % 2 == 0 and (x, z) != (0, 0):
-                    b.append((x, 2, z, "carpet", ""))
-    b.append((0, 2, 0, "mob_spot", ""))
-    for x in range(-1, 2):
-        for z in range(-1, 2):
-            b.append((x, 0, z, "campfire", ""))
-    return b
-
-
-def _plano_torre_mobs():
-    b = []
-    for x in range(-3, 4):
-        for z in range(-3, 4):
-            if abs(x) + abs(z) <= 4:
-                if x == 0 and z == 0:
-                    b.append((x, 2, z, "observer", "S"))
-                    b.append((x, 3, z, "water", ""))
-                else:
-                    b.append((x, 2, z, "solid", ""))
-    for x in (-1, 0):
-        for z in (-1, 0):
-            b.append((x, 0, z, "campfire", ""))
+    b.append((4, -1, 0, "hopper", "E"))
+    b.append((5, -1, 0, "chest", "N"))
     return b
 
 
@@ -237,9 +439,19 @@ def _plano_slimes_pantano():
                 b.append((x, 0, z, "solid", ""))
                 if (x % 3 == 0) and (z % 3 == 0):
                     b.append((x, 1, z, "carpet", ""))
-    b.append((5, 1, 0, "mob_spot", "O"))
+    b.append((4, -1, 5, "hopper", "S"))
+    b.append((4, -1, 6, "chest", "N"))
+    b.append((6, 1, 0, "mob_spot", "O"))
+    for z in (-1, 1):
+        b.append((6, 1, z, "glass", ""))
+        b.append((6, 2, z, "glass", ""))
+    # Techo oscuro de luz 0-1 arriba
+    for x in range(-5, 6):
+        for z in range(-5, 6):
+            b.append((x, 4, z, "solid", ""))
+            b.append((x, 5, z, "leaves", ""))
     return b
-GRANJAS_EFICIENTES = [
+    GRANJAS_EFICIENTES = [
     {
         "id": "hierro_rapida",
         "nombre": "Granja de Hierro Ultra Rápida (Estilo IanXO4)",
@@ -257,21 +469,19 @@ GRANJAS_EFICIENTES = [
             ("Tolvas (Hoppers)", 3),
             ("Cofres", 2),
             ("Carteles (Signs)", 4),
-            ("Puertas de valla (Fence Gates)", 2),
+            ("Hojas (anti-spawn)", 32),
             ("Cubos de agua", 2),
             ("Cubo de lava", 1),
-            ("Name Tag (o ítem para el zombi)", 1),
+            ("Name Tag", 1),
             ("Aldeanos", 3),
             ("Zombi hostil", 1),
         ],
         "pasos": [
-            "1. Prepara una cámara subterránea de 3x3 (o elevada 7 bloques) y pon 3 camas juntas en un lado.",
-            "2. Encierra a los 3 aldeanos dentro (sin necesidad de comida ni mesas de trabajo).",
-            "3. A 2 bloques de distancia (con hueco de visión de 1 bloque), atrapa al zombi en un bote (tápalo arriba para que no se queme).",
-            "4. Encima del techo de los aldeanos construye una plataforma de 5x5 rodeada de muro + hojas arriba (anti-spawn).",
-            "5. Pon 1 cubo de agua en una esquina empujando hacia la esquina contraria (matadero).",
-            "6. Coloca las tolvas conectadas al cofre, los carteles en el bloque sobre las tolvas y la lava arriba.",
-            "7. Cubre con hojas o losas todo el suelo en 8 bloques alrededor para forzar el spawn dentro del agua.",
+            "1. Prepara la cápsula de 3x3 y pon 3 camas juntas mirando al zombi.",
+            "2. Encierra a los 3 aldeanos dentro (con paredes de cristal o bloque sólido).",
+            "3. A 2 bloques de distancia atrapa al zombi en un bote con techo arriba para que no se queme.",
+            "4. Encima construye la plataforma rodeada de muro + hojas arriba (anti-spawn).",
+            "5. Pon el agua en la esquina empujando hacia el matadero opuesto con tolvas, carteles y lava.",
         ],
         "plano_3d": _plano_hierro_rapida(),
     },
@@ -284,7 +494,7 @@ GRANJAS_EFICIENTES = [
         "eficiencia": "~1,400 - 1,600 lingotes/hora",
         "dificultad": "Media (45 min)",
         "ubicacion": "Overworld | Zona despejada o sobre océano (lejos de aldeas)",
-        "nota_version": "Compatible hasta 26.4+. Mantén mínimo 16 bloques entre cápsulas de aldeanos.",
+        "nota_version": "Compatible hasta 26.4+. Cada módulo está separado para sumar spawns simultáneos.",
         "materiales": [
             ("Bloques sólidos", 320),
             ("Cristal", 128),
@@ -295,18 +505,16 @@ GRANJAS_EFICIENTES = [
             ("Carteles", 12),
             ("Cubos de agua", 8),
             ("Cubo de lava", 1),
-            ("Vagoneta + rieles", 16),
             ("Aldeanos", 12),
-            ("Zombi con Name Tag", 1),
+            ("Zombis con Name Tag", 4),
         ],
         "pasos": [
-            "1. Haz un pozo central de 4x4 que baje 18+ bloques hacia el matadero con tolvas y lava.",
-            "2. Construye 4 plataformas de agua de 7x7 alrededor (Norte, Sur, Este, Oeste) separadas 16+ bloques.",
-            "3. Bajo cada plataforma coloca 3 aldeanos con 3 camas.",
-            "4. Haz un circuito circular con 1 zombi en vagoneta (o 1 en bote por módulo) para asustar de forma cíclica.",
-            "5. Cubre todos los bordes exteriores con hojas.",
+            "1. Construye el pozo central de 3x3 con las 9 tolvas abajo, carteles encima y lava en el centro.",
+            "2. Levanta los 4 canales en cruz con agua empujando hacia el pozo central y bordes con hojas.",
+            "3. En las 4 esquinas haz las cápsulas con 3 camas, 3 aldeanos y 1 zombi frente a cada una.",
+            "4. Cubre todo el suelo exterior alrededor con hojas o losas para evitar spawns fuera.",
         ],
-        "plano_3d": _plano_hierro_rapida(),
+        "plano_3d": _plano_hierro_mega(),
     },
     {
         "id": "aldeanos_impulsesv",
@@ -325,17 +533,15 @@ GRANJAS_EFICIENTES = [
             ("Camas", 4),
             ("Compostador", 1),
             ("Trampillas", 6),
-            ("Alfombras", 4),
             ("Cubo de agua", 1),
             ("Vagonetas y rieles", 24),
             ("Aldeanos iniciales", 2),
         ],
         "pasos": [
-            "1. Haz cultivo de 9x9 con agua en el centro y un compostador encima del agua (bloque sólido sobre el compostador).",
-            "2. Rodea el cultivo con cristal de 2 bloques de alto.",
-            "3. Deja una salida de 1x2 con trampillas (los bebés caben, los adultos no).",
-            "4. Detrás haz una caída de 3 bloques hacia 4 camas mirando hacia el hueco y corriente de agua debajo.",
-            "5. Mete 2 aldeanos y dales 3 stacks de zanahorias/patatas.",
+            "1. Haz cultivo de 9x9 con agua al centro, compostador encima y un bloque sólido arriba.",
+            "2. Rodea el cultivo con cristal de 2 de alto y una salida de 1x2 con trampillas.",
+            "3. Detrás pon 4 camas mirando al hueco y corriente de agua debajo para recoger los bebés.",
+            "4. Mete 2 aldeanos granjeros y dales zanahorias o patatas.",
         ],
         "plano_3d": _plano_aldeanos(),
     },
@@ -352,23 +558,22 @@ GRANJAS_EFICIENTES = [
         "materiales": [
             ("Bloques sólidos", 320),
             ("Hojas", 256),
-            ("Andamios", 128),
             ("Cristal", 64),
-            ("Tolvas", 8),
-            ("Cofres", 6),
-            ("Cubos de agua", 6),
+            ("Tolvas", 9),
+            ("Cofres", 4),
+            ("Cubos de agua", 4),
             ("Cubo de lava", 1),
             ("Carteles", 4),
             ("Cama + Aldeano", 2),
             ("Espada Saqueo III", 1),
         ],
         "pasos": [
-            "1. Sobre océano (>150 bloques de costa), sube hasta Y=155.",
-            "2. Construye tu zona de golpeo segura con tolvas debajo.",
-            "3. A 35 bloques arriba haz la plataforma 9x9 rodeada de hojas con agua hacia el tubo central y lava alta para Ravagers.",
-            "4. Encierra 1 aldeano con 1 cama junto a ti y bebe un Frasco Ominoso V.",
+            "1. Sobre océano (>150 bloques de costa), construye la base inferior con 9 tolvas y cofres.",
+            "2. Encierra 1 aldeano con 1 cama justo detrás de tu zona de golpeo.",
+            "3. Levanta el tubo 3x3 de cristal y arriba haz la plataforma 9x9 con bordes de hojas.",
+            "4. Pon agua en las 4 esquinas hacia el tubo y lava en altura para quemar Ravagers; bebe Frasco Ominoso V.",
         ],
-        "plano_3d": _plano_torre_mobs(),
+        "plano_3d": _plano_raids_moderna(),
     },
     {
         "id": "raids_stacking",
@@ -383,19 +588,18 @@ GRANJAS_EFICIENTES = [
         "materiales": [
             ("Bloques sólidos", 256),
             ("Hojas", 192),
-            ("Andamios", 128),
-            ("Tolvas", 6),
-            ("Cofres", 4),
-            ("Trampillas", 12),
-            ("Vagonetas", 24),
-            ("Cama y Aldeano", 2),
+            ("Cristal", 64),
+            ("Tolvas", 4),
+            ("Cofres", 2),
+            ("Trampillas", 6),
+            ("Camas y Aldeanos", 4),
         ],
         "pasos": [
-            "1. Ubica un Pillager Outpost sobre océano.",
-            "2. Alinea el tubo de caída hacia Y=160 con estaciones móviles de aldea.",
-            "3. Golpea en ritmo constante para encadenar oleadas.",
+            "1. Haz el tubo de caída 1x1 sobre océano con tolvas y trampilla abajo.",
+            "2. Coloca las dos cápsulas escalonadas de aldeano con cama a distintas alturas.",
+            "3. Arriba construye la plataforma 7x7 rodeada de hojas con agua empujando al agujero central.",
         ],
-        "plano_3d": _plano_torre_mobs(),
+        "plano_3d": _plano_raids_stacking(),
     },
     {
         "id": "enderman_xp",
@@ -418,11 +622,10 @@ GRANJAS_EFICIENTES = [
             ("Perlas de Ender", 24),
         ],
         "pasos": [
-            "1. Haz puente de hojas 128 bloques hacia el vacío.",
-            "2. Baja a Y=1 y haz el pozo 3x3 con tolvas y sala segura de 2 bloques de alto para ti.",
-            "3. Sube exactamente 43 bloques (Y=45) y construye la plataforma de spawn 25x25.",
-            "4. Pon trampillas abiertas en el borde del agujero 3x3.",
-            "5. Invoca un Endermite con Name Tag en vagoneta 3 bloques arriba del centro del pozo.",
+            "1. Haz puente de hojas 128 bloques hacia el vacío y baja a Y=1.",
+            "2. Arma el pozo 3x3 con tolvas, cofres y tu pasillo cubierto con techo a 2 bloques.",
+            "3. Sube el tubo de cristal y construye la plataforma de spawn con trampillas abiertas en el borde.",
+            "4. Pon el riel con Endermite con Name Tag encima del centro para atraer a todos.",
         ],
         "plano_3d": _plano_enderman_xp(),
     },
@@ -440,17 +643,16 @@ GRANJAS_EFICIENTES = [
             ("Bloques de Magma", 512),
             ("Cristal", 256),
             ("Bloques sólidos", 192),
-            ("Huevos de Tortuga", 4),
+            ("Huevos de Tortuga", 1),
             ("Trampillas", 16),
-            ("Tolvas", 16),
-            ("Cofres", 8),
-            ("Vagonetas", 24),
+            ("Tolvas", 9),
+            ("Cofres", 4),
+            ("Vagonetas + Rieles", 24),
         ],
         "pasos": [
-            "1. Sube al techo del Nether (Y=128+) en Nether Wastes.",
-            "2. Sube a Y=240 y construye anillos de Magma alrededor de un pozo 5x5.",
-            "3. Pon Huevos de Tortuga al centro rodeados de trampillas abiertas.",
-            "4. Abajo haz matadero con 24 vagonetas (Entity Cramming) o golpeo con Saqueo III.",
+            "1. Sube al techo del Nether (Y=128+) en Nether Wastes y sube hasta Y=240.",
+            "2. Construye abajo las 9 tolvas con rieles/vagonetas (Entity Cramming) y tubo de cristal 3x3.",
+            "3. Arriba pon el anillo de Magma, trampillas abiertas en el pozo y Huevo de Tortuga al centro.",
         ],
         "plano_3d": _plano_oro_nether(),
     },
@@ -468,17 +670,15 @@ GRANJAS_EFICIENTES = [
             ("Bloques sólidos", 512),
             ("Trampillas (techo)", 384),
             ("Alfombras o botones", 128),
-            ("Gatos domesticados", 6),
+            ("Gatos domesticados", 2),
             ("Hogueras", 9),
             ("Tolvas", 9),
             ("Cofres", 4),
-            ("Andamios", 128),
         ],
         "pasos": [
-            "1. Sube 80+ bloques sobre océano.",
-            "2. Haz pisos de 2 de alto con el techo cubierto de trampillas.",
-            "3. Pon alfombras para evitar arañas y 1 gato sentado al centro de cada piso.",
-            "4. Pon hogueras sobre tolvas al fondo y haz AFK 115 bloques arriba.",
+            "1. Sube 80+ bloques sobre océano y pon la base de tolvas + hogueras.",
+            "2. Construye los pisos de 2 de alto con el techo cubierto de trampillas.",
+            "3. Coloca alfombras para evitar arañas y 1 gato sentado cerca del hueco central en cada piso.",
         ],
         "plano_3d": _plano_polvora_creepers(),
     },
@@ -494,19 +694,18 @@ GRANJAS_EFICIENTES = [
         "nota_version": "Muy estable hasta 26.4+.",
         "materiales": [
             ("Bloques sólidos", 640),
-            ("Dispensadores", 6),
-            ("Cubos de agua", 6),
-            ("Observadores", 12),
-            ("Reloj de tolvas", 12),
-            ("Tolvas de recogida", 16),
-            ("Cofres", 8),
-            ("Hogueras", 16),
+            ("Dispensadores", 4),
+            ("Cubos de agua", 4),
+            ("Observadores", 6),
+            ("Tolvas de recogida", 4),
+            ("Cofres", 2),
+            ("Hogueras", 4),
+            ("Hojas", 256),
         ],
         "pasos": [
-            "1. Haz 6 pisos en diamante con dispensadores centrales mirando arriba.",
-            "2. Conéctalos verticalmente con observadores y un reloj de tolvas arriba.",
-            "3. Pon techo opaco que sobresalga 12 bloques del borde.",
-            "4. AFK 115 bloques sobre el matadero.",
+            "1. Haz el matadero inferior con 4 tolvas, hogueras y tubo central 2x2.",
+            "2. Construye los pisos en diamante con dispensadores/observadores al centro con agua.",
+            "3. Tapa arriba con techo opaco amplio y cubre la parte superior con hojas.",
         ],
         "plano_3d": _plano_torre_mobs(),
     },
@@ -532,10 +731,9 @@ GRANJAS_EFICIENTES = [
             ("Cubo de agua", 2),
         ],
         "pasos": [
-            "1. Haz un canal de agua junto a una fila de arena/tierra.",
-            "2. Debajo de la arena pon rieles y una vagoneta con tolva conectada al cofre.",
-            "3. Detrás de la caña pon pistones (2do bloque) y observadores arriba (3er bloque).",
-            "4. Detrás de los pistones pon bloques sólidos con Redstone encima y tapa al frente con cristal.",
+            "1. Haz canal de agua junto a la fila de tierra y pon rieles debajo hacia la tolva y cofre.",
+            "2. Coloca pistones detrás en el 2do bloque y observadores arriba en el 3er bloque.",
+            "3. Conecta con bloques y Redstone atrás y cierra el frente con cristal.",
         ],
         "plano_3d": _plano_cana_bambu(),
     },
@@ -553,16 +751,15 @@ GRANJAS_EFICIENTES = [
             ("Bloques sólidos", 256),
             ("Hongos marrones", 32),
             ("Bloques de Magma", 32),
-            ("Gólems de hierro", 2),
-            ("Tolvas y Cofres", 8),
-            ("Vagoneta tolva + Rieles", 20),
-            ("Andamios", 128),
+            ("Gólems de hierro", 1),
+            ("Tolvas y Cofres", 4),
+            ("Vagoneta tolva + Rieles", 12),
+            ("Hojas", 128),
         ],
         "pasos": [
-            "1. Haz plataforma 17x17 en Pantano a Y=60 con techo oscuro arriba.",
-            "2. Pon hongos marrones cada 3 bloques (impide otros mobs y deja salir Slimes).",
-            "3. En el borde pon zanja de Magma con Gólems de Hierro protegidos.",
-            "4. Recoge debajo del magma con vagoneta tolva.",
+            "1. Haz plataforma en Pantano a Y=60 con techo oscuro arriba cubierto de hojas.",
+            "2. Pon hongos marrones cada 3 bloques para impedir otros mobs y dejar salir Slimes.",
+            "3. Pon zanja de Magma en el borde con un Gólem de Hierro protegido y riel con vagoneta debajo.",
         ],
         "plano_3d": _plano_slimes_pantano(),
     },
