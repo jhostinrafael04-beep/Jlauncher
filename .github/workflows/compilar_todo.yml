@@ -6,6 +6,7 @@ on:
     paths-ignore:
       - 'estado.json'
       - 'estado.sig'
+      - 'granjas/**'
   schedule:
     - cron: '0 8 * * *'
   workflow_dispatch:
