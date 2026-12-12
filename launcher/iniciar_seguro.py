@@ -78,6 +78,15 @@ def _guardar_token_escritura(token: str):
         f.write(seguridad._dpapi_proteger(token.strip().encode("utf-8")))
 
 
+def _borrar_token_escritura():
+    ruta = _ruta_token_escritura()
+    if os.path.exists(ruta):
+        try:
+            os.remove(ruta)
+        except Exception:
+            pass
+
+
 def _agregar_o_reemplazar_granja_en_memoria(granjas_mod, g: dict):
     _normalizar_granja(g)
     for i, ex in enumerate(granjas_mod.GRANJAS_EFICIENTES):
@@ -257,20 +266,14 @@ def _activar_importador_en_pestana():
             win = tk.Toplevel(self.parent)
             win.title("Pegar JSON de Granja")
             win.configure(bg=granjas.BG_CARD)
-            win.geometry("460x360")
+            win.geometry("480x380")
+            win.minsize(420, 300)
             win.transient(self.parent)
             win.grab_set()
 
             frame = ttk.Frame(win, padding=10)
             frame.pack(fill=tk.BOTH, expand=True)
             ttk.Label(frame, text="Pega aquí el JSON de la granja:").pack(anchor=tk.W, pady=(0, 4))
-
-            txt = tk.Text(
-                frame, wrap=tk.WORD, bg=granjas.BG_INPUT, fg=granjas.FG_TEXT,
-                insertbackground=granjas.FG_TEXT, font=("Consolas", 9),
-                relief=tk.FLAT, highlightthickness=1, highlightbackground=granjas.BORDER
-            )
-            txt.pack(fill=tk.BOTH, expand=True, pady=(0, 8))
 
             def _confirmar():
                 raw = txt.get("1.0", tk.END).strip()
@@ -284,7 +287,23 @@ def _activar_importador_en_pestana():
                 except Exception as e:
                     messagebox.showerror("Error en JSON", f"Revisa el formato JSON:\n{e}", parent=win)
 
-            ttk.Button(frame, text="Guardar e Importar", style="Accent.TButton", command=_confirmar).pack(fill=tk.X)
+            # Botón empacado con side=BOTTOM antes del Text para que nunca quede tapado
+            ttk.Button(frame, text="Guardar e Importar", style="Accent.TButton", command=_confirmar).pack(
+                side=tk.BOTTOM, fill=tk.X, pady=(8, 0)
+            )
+
+            cont_txt = ttk.Frame(frame)
+            cont_txt.pack(fill=tk.BOTH, expand=True)
+            scroll = ttk.Scrollbar(cont_txt, orient=tk.VERTICAL)
+            txt = tk.Text(
+                cont_txt, height=14, wrap=tk.WORD, bg=granjas.BG_INPUT, fg=granjas.FG_TEXT,
+                insertbackground=granjas.FG_TEXT, font=("Consolas", 9),
+                relief=tk.FLAT, highlightthickness=1, highlightbackground=granjas.BORDER,
+                yscrollcommand=scroll.set
+            )
+            scroll.config(command=txt.yview)
+            txt.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+            scroll.pack(side=tk.RIGHT, fill=tk.Y)
 
         def _subir_actual_github():
             if not self.granja_actual:
@@ -300,30 +319,33 @@ def _activar_importador_en_pestana():
                     parent=self.parent
                 )
                 if nuevo and nuevo.strip():
-                    _guardar_token_escritura(nuevo.strip())
-                    threading.Thread(target=_worker_subida, args=(nuevo.strip(), False), daemon=True).start()
+                    threading.Thread(target=_worker_subida, args=(nuevo.strip(), False, True), daemon=True).start()
 
-            def _worker_subida(tok, permitir_prompt=True):
+            def _worker_subida(tok, permitir_prompt=True, guardar_si_ok=False):
                 if not tok:
                     if permitir_prompt:
                         self.parent.after(0, _pedir_token_y_reintentar)
                     return
                 try:
                     _subir_granja_a_github(granja_copia, tok)
+                    if guardar_si_ok:
+                        _guardar_token_escritura(tok)
                     self.parent.after(0, lambda: messagebox.showinfo(
                         "Subida a GitHub",
                         f"La granja '{granja_copia['nombre']}' se guardó en GitHub (granjas/).",
                         parent=self.parent
                     ))
                 except urllib.error.HTTPError as e:
-                    if e.code in (401, 403, 404) and permitir_prompt:
-                        self.parent.after(0, _pedir_token_y_reintentar)
-                    else:
-                        self.parent.after(0, lambda err=e: messagebox.showerror("Error GitHub", f"HTTP {err.code}: {err.reason}", parent=self.parent))
+                    if e.code in (401, 403, 404):
+                        _borrar_token_escritura()
+                        if permitir_prompt:
+                            self.parent.after(0, _pedir_token_y_reintentar)
+                            return
+                    self.parent.after(0, lambda err=e: messagebox.showerror("Error GitHub", f"HTTP {err.code}: {err.reason}", parent=self.parent))
                 except Exception as e:
                     self.parent.after(0, lambda err=e: messagebox.showerror("Error al subir", str(err), parent=self.parent))
 
-            threading.Thread(target=_worker_subida, args=(token_esc, True), daemon=True).start()
+            threading.Thread(target=_worker_subida, args=(token_esc, True, False), daemon=True).start()
 
         def _quitar_custom():
             if not self.granja_actual:
