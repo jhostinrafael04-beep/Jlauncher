@@ -1,0 +1,228 @@
+{
+  "id": "granja_rieles_duper",
+  "nombre": "Granja de Rieles Compacta (Duplicador Slime)",
+  "categoria": "Recursos / Minerales",
+  "min_ver": "1.14",
+  "max_ver": null,
+  "eficiencia": "~15,000+ rieles/hora",
+  "dificultad": "Fácil (5 min)",
+  "ubicacion": "Overworld | Cualquier zona (Vanilla / Fabric; muchos servers Paper lo bloquean)",
+  "nota_version": "En el plano, los bloques de Hojas (verdes) representan Bloques de Slime. Pon un pistón pegajoso en (0, 1, 0) mirando al Este (+X) y dos observadores mirándose entre sí atrás como reloj (usa una palanca o separa uno para encender/apagar).",
+  "materiales": [
+    [
+      "Pistón pegajoso",
+      1
+    ],
+    [
+      "Bloques de Slime (marcados como Hojas)",
+      2
+    ],
+    [
+      "Observadores (reloj)",
+      2
+    ],
+    [
+      "Rieles a duplicar (Normal / Propulsado / Detector / Activador)",
+      2
+    ],
+    [
+      "Cristal (para encerrar la salida)",
+      8
+    ],
+    [
+      "Tolvas (Hoppers)",
+      1
+    ],
+    [
+      "Cofres",
+      2
+    ],
+    [
+      "Palanca + Bloques sólidos",
+      10
+    ]
+  ],
+  "pasos": [
+    "1. (Capa Y+0) Coloca la base de bloques sólidos, la tolva en X+3 y el cofre doble en X+4 para recoger los rieles que salgan.",
+    "2. (Capa Y+1) Pon 2 Observadores mirándose frente a frente (X-2 mirando al Este y X-1 mirando al Oeste) detrás de 1 Pistón Pegajoso en X+0 mirando al Este.",
+    "3. Delante del pistón pegajoso pon 2 Bloques de Slime (en X+1 y X+2) y rodea la tolva con Cristal para que los rieles no salgan volando.",
+    "4. (Capa Y+2) Coloca los 2 rieles que quieras duplicar encima de los 2 Bloques de Slime y activa el reloj (quita/pon un observador o empújalo con una palanca para encender y apagar)."
+  ],
+  "plano_3d": [
+    [
+      -2,
+      0,
+      0,
+      "solid",
+      ""
+    ],
+    [
+      -1,
+      0,
+      0,
+      "solid",
+      ""
+    ],
+    [
+      0,
+      0,
+      0,
+      "solid",
+      ""
+    ],
+    [
+      1,
+      0,
+      0,
+      "solid",
+      ""
+    ],
+    [
+      2,
+      0,
+      0,
+      "solid",
+      ""
+    ],
+    [
+      3,
+      0,
+      0,
+      "hopper",
+      "E"
+    ],
+    [
+      4,
+      0,
+      0,
+      "chest",
+      "N"
+    ],
+    [
+      4,
+      0,
+      1,
+      "chest",
+      "N"
+    ],
+    [
+      2,
+      0,
+      -1,
+      "solid",
+      ""
+    ],
+    [
+      3,
+      0,
+      -1,
+      "solid",
+      ""
+    ],
+    [
+      2,
+      0,
+      1,
+      "solid",
+      ""
+    ],
+    [
+      3,
+      0,
+      1,
+      "solid",
+      ""
+    ],
+    [
+      -2,
+      1,
+      0,
+      "observer",
+      "E"
+    ],
+    [
+      -1,
+      1,
+      0,
+      "observer",
+      "O"
+    ],
+    [
+      0,
+      1,
+      0,
+      "piston",
+      "E"
+    ],
+    [
+      1,
+      1,
+      0,
+      "leaves",
+      ""
+    ],
+    [
+      2,
+      1,
+      0,
+      "leaves",
+      ""
+    ],
+    [
+      3,
+      1,
+      -1,
+      "glass",
+      ""
+    ],
+    [
+      3,
+      1,
+      1,
+      "glass",
+      ""
+    ],
+    [
+      4,
+      1,
+      0,
+      "glass",
+      ""
+    ],
+    [
+      1,
+      2,
+      0,
+      "rail",
+      "E"
+    ],
+    [
+      2,
+      2,
+      0,
+      "rail",
+      "E"
+    ],
+    [
+      3,
+      2,
+      -1,
+      "glass",
+      ""
+    ],
+    [
+      3,
+      2,
+      1,
+      "glass",
+      ""
+    ],
+    [
+      4,
+      2,
+      0,
+      "glass",
+      ""
+    ]
+  ]
+}
