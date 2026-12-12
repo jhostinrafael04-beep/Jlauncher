@@ -18,6 +18,7 @@ jobs:
         with:
           python-version: '3.11'
       - run: pip install cryptography
+
       - name: Firmar estado.json con Ed25519
         env:
           PRIV_B64: ${{ secrets.ED25519_PRIVATE_KEY }}
@@ -25,7 +26,15 @@ jobs:
           python3 - << 'EOF'
           import base64, os
           from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
-          priv = Ed25519PrivateKey.from_private_bytes(base64.b64decode(os.environ["PRIV_B64"]))
+
+          raw = os.environ.get("PRIV_B64", "").strip()
+          if not raw:
+              raise SystemExit("Falta el secret ED25519_PRIVATE_KEY.")
+          key_bytes = base64.b64decode(raw)
+          if len(key_bytes) != 32:
+              raise SystemExit(f"ED25519_PRIVATE_KEY inválida: mide {len(key_bytes)} bytes (debe medir 32).")
+
+          priv = Ed25519PrivateKey.from_private_bytes(key_bytes)
           data = open("estado.json", "rb").read()
           sig = base64.b64encode(priv.sign(data)).decode()
           open("estado.sig", "w").write(sig)
