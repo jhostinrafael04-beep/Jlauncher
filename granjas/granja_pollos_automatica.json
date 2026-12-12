@@ -1,0 +1,264 @@
+{
+  "id": "granja_pollos_automatica",
+  "nombre": "Granja de Pollos Automática (Pollo Cocinado + Plumas)",
+  "categoria": "Mobs y Drops",
+  "min_ver": "1.14",
+  "max_ver": null,
+  "eficiencia": "~150 - 300+ pollos cocinados/hora (100% AFK)",
+  "dificultad": "Muy Fácil (10 min)",
+  "ubicacion": "Overworld | Cualquier zona en tu base",
+  "nota_version": "Funciona igual hasta 26.3+. En (0, 1, 0) usa una LOSA inferior (o Cortapiedras) debajo de la lava de (0, 2, 0). En (0, 2, -1) va el Dispensador mirando al Sur (+Z) con un Comparador atrás en (0, 2, -2) para disparar automáticamente cada huevo.",
+  "materiales": [
+    [
+      "Tolvas (Hoppers)",
+      2
+    ],
+    [
+      "Cofres",
+      2
+    ],
+    [
+      "Dispensador",
+      1
+    ],
+    [
+      "Comparador de Redstone + Polvo Redstone",
+      4
+    ],
+    [
+      "Losa de piedra (o Cortapiedras)",
+      1
+    ],
+    [
+      "Cubo de lava",
+      1
+    ],
+    [
+      "Cristal",
+      10
+    ],
+    [
+      "Bloques sólidos",
+      8
+    ],
+    [
+      "Alfombra (tapa arriba de las gallinas)",
+      1
+    ],
+    [
+      "Gallinas ponedoras (o huevos para empezar)",
+      16
+    ]
+  ],
+  "pasos": [
+    "1. (Capa Y+0) Pon la tolva en (0, 0, 0) mirando al Sur hacia el cofre doble.",
+    "2. (Capa Y+1) Coloca 1 Losa inferior (o Cortapiedras) encima de la tolva y rodéala de Cristal.",
+    "3. (Capa Y+2) Encima de la losa pon 1 Cubo de Lava rodeado de Cristal. Detrás (0, 2, -1) coloca el Dispensador mirando hacia la losa, con Comparador atrás para disparar los huevos automáticamente.",
+    "4. (Capas Y+3 a Y+5) Pon la 2.ª tolva encima del dispensador, encierra 15-25 gallinas arriba en (0, 4, -1) con Cristal y tápalo con una Alfombra."
+  ],
+  "plano_3d": [
+    [
+      0,
+      0,
+      0,
+      "hopper",
+      "S"
+    ],
+    [
+      0,
+      0,
+      1,
+      "chest",
+      "N"
+    ],
+    [
+      1,
+      0,
+      1,
+      "chest",
+      "N"
+    ],
+    [
+      0,
+      0,
+      -1,
+      "solid",
+      ""
+    ],
+    [
+      0,
+      0,
+      -2,
+      "solid",
+      ""
+    ],
+    [
+      0,
+      0,
+      -3,
+      "solid",
+      ""
+    ],
+    [
+      0,
+      1,
+      0,
+      "solid",
+      ""
+    ],
+    [
+      -1,
+      1,
+      0,
+      "glass",
+      ""
+    ],
+    [
+      1,
+      1,
+      0,
+      "glass",
+      ""
+    ],
+    [
+      0,
+      1,
+      1,
+      "glass",
+      ""
+    ],
+    [
+      0,
+      1,
+      -1,
+      "solid",
+      ""
+    ],
+    [
+      0,
+      1,
+      -2,
+      "solid",
+      ""
+    ],
+    [
+      0,
+      1,
+      -3,
+      "solid",
+      ""
+    ],
+    [
+      0,
+      2,
+      0,
+      "lava",
+      ""
+    ],
+    [
+      -1,
+      2,
+      0,
+      "glass",
+      ""
+    ],
+    [
+      1,
+      2,
+      0,
+      "glass",
+      ""
+    ],
+    [
+      0,
+      2,
+      1,
+      "glass",
+      ""
+    ],
+    [
+      0,
+      2,
+      -1,
+      "piston",
+      "S"
+    ],
+    [
+      0,
+      2,
+      -2,
+      "redstone",
+      ""
+    ],
+    [
+      0,
+      2,
+      -3,
+      "observer",
+      "S"
+    ],
+    [
+      0,
+      3,
+      -1,
+      "hopper",
+      "S"
+    ],
+    [
+      0,
+      3,
+      0,
+      "glass",
+      ""
+    ],
+    [
+      0,
+      3,
+      -2,
+      "solid",
+      ""
+    ],
+    [
+      0,
+      4,
+      -1,
+      "mob_spot",
+      ""
+    ],
+    [
+      -1,
+      4,
+      -1,
+      "glass",
+      ""
+    ],
+    [
+      1,
+      4,
+      -1,
+      "glass",
+      ""
+    ],
+    [
+      0,
+      4,
+      -2,
+      "glass",
+      ""
+    ],
+    [
+      0,
+      4,
+      0,
+      "glass",
+      ""
+    ],
+    [
+      0,
+      5,
+      -1,
+      "carpet",
+      ""
+    ]
+  ]
+}
