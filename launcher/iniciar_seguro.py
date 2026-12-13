@@ -292,7 +292,6 @@ def _activar_importador_en_pestana():
                 except Exception as e:
                     messagebox.showerror("Error en JSON", f"Revisa el formato JSON:\n{e}", parent=win)
 
-            # Botón empacado con side=BOTTOM antes del Text para que nunca quede tapado
             ttk.Button(frame, text="Guardar e Importar", style="Accent.TButton", command=_confirmar).pack(
                 side=tk.BOTTOM, fill=tk.X, pady=(8, 0)
             )
@@ -384,6 +383,41 @@ def _activar_importador_en_pestana():
     granjas.PanelGranjas._construir_ui = construir_con_importador
 
 
+def _maximizar_privado(ventana, app):
+    if not getattr(launcher_java, "ES_PRIVADA", False):
+        return
+    ventana.resizable(True, True)
+    ventana.minsize(880, 600)
+    ventana.update_idletasks()
+    try:
+        ventana.state("zoomed")
+    except Exception:
+        ventana.geometry(f"{ventana.winfo_screenwidth()}x{ventana.winfo_screenheight()}+0+0")
+
+    # Respaldo por si Windows ignora state("zoomed") antes del primer pintado
+    ventana.after(60, lambda: ventana.state("zoomed") if ventana.state() != "zoomed" and not app.modo_mini else None)
+
+    estado_fs = {"full": False}
+    def _toggle_fs(event=None):
+        estado_fs["full"] = not estado_fs["full"]
+        ventana.attributes("-fullscreen", estado_fs["full"])
+        if not estado_fs["full"]:
+            try:
+                ventana.state("zoomed")
+            except Exception:
+                pass
+    ventana.bind("<F11>", _toggle_fs)
+
+    if hasattr(app, "panel_granjas"):
+        ultimo_tam = [0, 0]
+        def _al_redimensionar(event):
+            if (event.width, event.height) != (ultimo_tam[0], ultimo_tam[1]):
+                ultimo_tam[0], ultimo_tam[1] = event.width, event.height
+                ventana.after_idle(app.panel_granjas.dibujar_plano)
+        app.panel_granjas.canvas_plano.bind("<Configure>", _al_redimensionar, add="+")
+        ventana.after(150, app.panel_granjas.dibujar_plano)
+
+
 def main():
     # 1. Integridad local del .exe (siempre, con o sin internet)
     try:
@@ -432,17 +466,48 @@ def main():
 
     launcher_java.MiMinecraftLauncherJava.sincronizar_mixray_desde_release = mixray_seguro
 
-    # 6. Cargar granjas locales y añadir botones en pestaña Granjas
+    # 6. Compatibilidad de Mini-Radar con pantalla maximizada en edición privada
+    if getattr(launcher_java, "ES_PRIVADA", False):
+        mini_orig = launcher_java.MiMinecraftLauncherJava.alternar_mini_radar
+
+        def _mini_compatible(self):
+            if not self.modo_mini:
+                try:
+                    self._era_zoomed = (self.root.state() == "zoomed")
+                except Exception:
+                    self._era_zoomed = False
+                self.root.attributes("-fullscreen", False)
+                self.root.minsize(280, 140)
+                try:
+                    self.root.state("normal")
+                except Exception:
+                    pass
+                mini_orig(self)
+            else:
+                mini_orig(self)
+                self.root.minsize(880, 600)
+                if getattr(self, "_era_zoomed", True):
+                    try:
+                        self.root.state("zoomed")
+                    except Exception:
+                        pass
+                if hasattr(self, "panel_granjas"):
+                    self.root.after(120, self.panel_granjas.dibujar_plano)
+
+        launcher_java.MiMinecraftLauncherJava.alternar_mini_radar = _mini_compatible
+
+    # 7. Cargar granjas locales y añadir botones en pestaña Granjas
     _cargar_granjas_externas()
     _activar_importador_en_pestana()
 
     ventana = tk.Tk()
     app = launcher_java.MiMinecraftLauncherJava(ventana)
+    _maximizar_privado(ventana, app)
 
-    # 7. Descargar en segundo plano las granjas guardadas en GitHub (carpeta granjas/)
+    # 8. Descargar en segundo plano las granjas guardadas en GitHub (carpeta granjas/)
     _sincronizar_granjas_remotas(app, ventana, token)
 
-    # 8. Si abrió offline, vigilar en segundo plano por si vuelve el internet y verificar con GitHub
+    # 9. Si abrió offline, vigilar en segundo plano por si vuelve el internet y verificar con GitHub
     if not estado_sesion["online"]:
         app.actualizar_estado("Modo sin conexión (Solo un jugador)")
 
