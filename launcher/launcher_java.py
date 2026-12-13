@@ -22,6 +22,10 @@ import pestana_mods
 import pestana_waypoints
 import pestana_calculadora
 import pestana_radar
+try:
+    import pestanas_extra
+except ImportError:
+    pestanas_extra = None
 
 try:
     import utilidades_pro
@@ -139,6 +143,8 @@ class MiMinecraftLauncherJava:
 
         if ES_PRIVADA:
             self.reiniciar_receptor_udp()
+            if pestanas_extra and hasattr(pestanas_extra, "agregar_pestanas"):
+             pestanas_extra.agregar_pestanas(self.root, self)
 
     def registrar_en_menu_inicio(self):
         if os.name != "nt":
