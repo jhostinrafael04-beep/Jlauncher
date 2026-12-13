@@ -1,6 +1,6 @@
 {
   "id": "granja_aldeanos_simetrica_1_rieles",
-  "nombre": "Granja Aldeanos — Parte 1: Caída Y=70 (8 Bloques) + Subidita Izq/Der",
+  "nombre": "Granja Aldeanos — Parte 1: Caída Y=70 + Subidita 8 Bloques",
   "categoria": "Aldeanos y Esmeraldas",
   "min_ver": "1.14",
   "max_ver": null,
@@ -8,18 +8,18 @@
   "paso_y": 0,
   "pisos_total": 1,
   "tramos_total": 1,
-  "eficiencia": "Recorrido completo de 3 chunks con subiditas hacia el hueco central Y=70",
+  "eficiencia": "Tramos exactos de 8 bloques tanto abajo (Y=70) como en la subidita (Y=71)",
   "dificultad": "Fácil (15 min)",
   "ubicacion": "ANCLA (0,0,0): Párate en 4704, 70, -649 (Orientación: Norte)",
-  "nota_version": "ANCLAJE (0,0,0): En 4704, 70, -649 con Orientación Norte. Tramo central Y=70: agua en Z-8 y Z+8. Subidita Escalón 1 (Y=71): agua en Z-12 y Z+12 cayendo sobre Z-8 y Z+8. Subidita Escalón 2 (Y=72): agua en Z-17 y Z+17 recibiendo los chunks laterales (Z-17..-15 y Z+15..+17). Quita cualquier bloque que tape Z-9 o Z+9.",
+  "nota_version": "ANCLAJE (0,0,0): En 4704, 70, -649 con Orientación Norte. Abajo (Y=70): agua en Z-8 y Z+8 (8 bloques cada lado). Subidita (Y=71): agua en Z-16 y Z+16 (8 bloques exactos desde ±16 hasta ±9) cayendo directo sobre Z-8 y Z+8.",
   "materiales": [
     [
       "Cristal (paredes del canal + subiditas + tubo abajo)",
       240
     ],
     [
-      "Bloques sólidos (suelos, escalones, techos y sala abajo)",
-      160
+      "Bloques sólidos (suelos, techos y sala abajo)",
+      155
     ],
     [
       "Rieles + Riel propulsado (carril de salida abajo)",
@@ -30,15 +30,15 @@
       6
     ],
     [
-      "Cubos de agua (2 en Y=70, 2 en Y=71, 2 en Y=72 + 1 abajo)",
-      7
+      "Cubos de agua (2 en Y=70, 2 en Y=71 + 1 abajo)",
+      5
     ]
   ],
   "pasos": [
     "1. (Anclaje) Párate en 4704, 70, -649 con Orientación Norte y pulsa 'Anclar aquí'.",
-    "2. (Nivel Y=70) Si pusiste tapones en Z-9 o Z+9 quítalos. Deja el agua en (0, 0, -8) mirando al Sur y (0, 0, +8) mirando al Norte.",
-    "3. (Escalón 1 - Y=71) Coloca suelo sólido en Z-9..-12 y Z+9..+12 (nivel Y=70) y agua en (0, 1, -12) Sur y (0, 1, +12) Norte cayendo sobre Z-8 y Z+8.",
-    "4. (Escalón 2 - Y=72) Coloca suelo sólido en Z-13..-17 y Z+13..+17 (nivel Y=71) y agua en (0, 2, -17) Sur y (0, 2, +17) Norte. Conecta arriba los huecos de caída de tus módulos laterales."
+    "2. (Nivel Y=70) Agua en (0, 0, -8) Sur y (0, 0, +8) Norte (8 bloques hacia el centro).",
+    "3. (Subidita de 8 bloques - Y=71) Pon suelo sólido en Z-9..-16 y Z+9..+16 (nivel Y=70) y agua en (0, 1, -16) Sur y (0, 1, +16) Norte (recorre 8 bloques exactos y cae sobre Z-8 y Z+8).",
+    "4. Deja sin techo Z-16..-14 y Z+14..+16 para recibir la caída de los módulos izquierdo y derecho."
   ],
   "plano_3d": [
     [
@@ -561,189 +561,28 @@
     ],
     [
       0,
-      1,
-      -12,
-      "water",
-      "S"
-    ],
-    [
-      -1,
-      1,
-      -9,
-      "glass",
-      ""
-    ],
-    [
-      1,
-      1,
-      -9,
-      "glass",
-      ""
-    ],
-    [
-      -1,
-      1,
-      -10,
-      "glass",
-      ""
-    ],
-    [
-      1,
-      1,
-      -10,
-      "glass",
-      ""
-    ],
-    [
-      -1,
-      1,
-      -11,
-      "glass",
-      ""
-    ],
-    [
-      1,
-      1,
-      -11,
-      "glass",
-      ""
-    ],
-    [
-      -1,
-      1,
-      -12,
-      "glass",
-      ""
-    ],
-    [
-      1,
-      1,
-      -12,
-      "glass",
-      ""
-    ],
-    [
-      -1,
-      2,
-      -8,
-      "glass",
-      ""
-    ],
-    [
-      1,
-      2,
-      -8,
-      "glass",
-      ""
-    ],
-    [
-      -1,
-      2,
-      -9,
-      "glass",
-      ""
-    ],
-    [
-      1,
-      2,
-      -9,
-      "glass",
-      ""
-    ],
-    [
-      -1,
-      2,
-      -10,
-      "glass",
-      ""
-    ],
-    [
-      1,
-      2,
-      -10,
-      "glass",
-      ""
-    ],
-    [
-      -1,
-      2,
-      -11,
-      "glass",
-      ""
-    ],
-    [
-      1,
-      2,
-      -11,
-      "glass",
-      ""
-    ],
-    [
-      -1,
-      2,
-      -12,
-      "glass",
-      ""
-    ],
-    [
-      1,
-      2,
-      -12,
-      "glass",
-      ""
-    ],
-    [
       0,
-      3,
-      -8,
-      "solid",
-      ""
-    ],
-    [
-      0,
-      3,
-      -9,
-      "solid",
-      ""
-    ],
-    [
-      0,
-      3,
-      -10,
-      "solid",
-      ""
-    ],
-    [
-      0,
-      3,
-      -11,
-      "solid",
-      ""
-    ],
-    [
-      0,
-      1,
       -13,
       "solid",
       ""
     ],
     [
       0,
-      1,
+      0,
       -14,
       "solid",
       ""
     ],
     [
       0,
-      1,
+      0,
       -15,
       "solid",
       ""
     ],
     [
       0,
-      1,
+      0,
       -16,
       "solid",
       ""
@@ -751,256 +590,354 @@
     [
       0,
       1,
-      -17,
-      "solid",
-      ""
-    ],
-    [
-      0,
-      2,
-      -17,
+      -16,
       "water",
       "S"
     ],
     [
       0,
+      1,
+      -17,
+      "solid",
+      ""
+    ],
+    [
+      0,
       2,
-      -18,
+      -17,
       "solid",
       ""
     ],
     [
       0,
       3,
-      -18,
-      "solid",
-      ""
-    ],
-    [
-      0,
-      4,
-      -18,
-      "glass",
-      ""
-    ],
-    [
-      -1,
-      2,
-      -13,
-      "glass",
-      ""
-    ],
-    [
-      1,
-      2,
-      -13,
-      "glass",
-      ""
-    ],
-    [
-      -1,
-      2,
-      -14,
-      "glass",
-      ""
-    ],
-    [
-      1,
-      2,
-      -14,
-      "glass",
-      ""
-    ],
-    [
-      -1,
-      2,
-      -15,
-      "glass",
-      ""
-    ],
-    [
-      1,
-      2,
-      -15,
-      "glass",
-      ""
-    ],
-    [
-      -1,
-      2,
-      -16,
-      "glass",
-      ""
-    ],
-    [
-      1,
-      2,
-      -16,
-      "glass",
-      ""
-    ],
-    [
-      -1,
-      2,
-      -17,
-      "glass",
-      ""
-    ],
-    [
-      1,
-      2,
       -17,
       "glass",
       ""
     ],
     [
       -1,
-      3,
+      1,
+      -9,
+      "glass",
+      ""
+    ],
+    [
+      1,
+      1,
+      -9,
+      "glass",
+      ""
+    ],
+    [
+      -1,
+      1,
+      -10,
+      "glass",
+      ""
+    ],
+    [
+      1,
+      1,
+      -10,
+      "glass",
+      ""
+    ],
+    [
+      -1,
+      1,
+      -11,
+      "glass",
+      ""
+    ],
+    [
+      1,
+      1,
+      -11,
+      "glass",
+      ""
+    ],
+    [
+      -1,
+      1,
       -12,
       "glass",
       ""
     ],
     [
       1,
-      3,
+      1,
       -12,
       "glass",
       ""
     ],
     [
       -1,
-      3,
+      1,
       -13,
       "glass",
       ""
     ],
     [
       1,
-      3,
+      1,
       -13,
       "glass",
       ""
     ],
     [
       -1,
-      3,
+      1,
       -14,
       "glass",
       ""
     ],
     [
       1,
-      3,
+      1,
       -14,
       "glass",
       ""
     ],
     [
       -1,
-      3,
+      1,
       -15,
       "glass",
       ""
     ],
     [
       1,
-      3,
+      1,
       -15,
       "glass",
       ""
     ],
     [
       -1,
-      3,
+      1,
       -16,
       "glass",
       ""
     ],
     [
       1,
-      3,
+      1,
       -16,
       "glass",
       ""
     ],
     [
       -1,
-      3,
-      -17,
+      2,
+      -8,
       "glass",
       ""
     ],
     [
       1,
-      3,
-      -17,
+      2,
+      -8,
+      "glass",
+      ""
+    ],
+    [
+      -1,
+      2,
+      -9,
+      "glass",
+      ""
+    ],
+    [
+      1,
+      2,
+      -9,
+      "glass",
+      ""
+    ],
+    [
+      -1,
+      2,
+      -10,
+      "glass",
+      ""
+    ],
+    [
+      1,
+      2,
+      -10,
+      "glass",
+      ""
+    ],
+    [
+      -1,
+      2,
+      -11,
+      "glass",
+      ""
+    ],
+    [
+      1,
+      2,
+      -11,
+      "glass",
+      ""
+    ],
+    [
+      -1,
+      2,
+      -12,
+      "glass",
+      ""
+    ],
+    [
+      1,
+      2,
+      -12,
+      "glass",
+      ""
+    ],
+    [
+      -1,
+      2,
+      -13,
+      "glass",
+      ""
+    ],
+    [
+      1,
+      2,
+      -13,
+      "glass",
+      ""
+    ],
+    [
+      -1,
+      2,
+      -14,
+      "glass",
+      ""
+    ],
+    [
+      1,
+      2,
+      -14,
+      "glass",
+      ""
+    ],
+    [
+      -1,
+      2,
+      -15,
+      "glass",
+      ""
+    ],
+    [
+      1,
+      2,
+      -15,
+      "glass",
+      ""
+    ],
+    [
+      -1,
+      2,
+      -16,
+      "glass",
+      ""
+    ],
+    [
+      1,
+      2,
+      -16,
       "glass",
       ""
     ],
     [
       0,
-      4,
+      3,
+      -8,
+      "solid",
+      ""
+    ],
+    [
+      0,
+      3,
+      -9,
+      "solid",
+      ""
+    ],
+    [
+      0,
+      3,
+      -10,
+      "solid",
+      ""
+    ],
+    [
+      0,
+      3,
+      -11,
+      "solid",
+      ""
+    ],
+    [
+      0,
+      3,
       -12,
       "solid",
       ""
     ],
     [
       0,
-      4,
+      3,
       -13,
       "solid",
       ""
     ],
     [
-      0,
-      4,
+      -1,
+      3,
       -14,
-      "solid",
+      "glass",
+      ""
+    ],
+    [
+      1,
+      3,
+      -14,
+      "glass",
       ""
     ],
     [
       -1,
-      4,
+      3,
       -15,
       "glass",
       ""
     ],
     [
       1,
-      4,
+      3,
       -15,
       "glass",
       ""
     ],
     [
       -1,
-      4,
+      3,
       -16,
       "glass",
       ""
     ],
     [
       1,
-      4,
+      3,
       -16,
       "glass",
       ""
     ],
     [
-      -1,
-      4,
-      -17,
-      "glass",
-      ""
-    ],
-    [
-      1,
-      4,
-      -17,
-      "glass",
-      ""
-    ],
-    [
       0,
       0,
       9,
@@ -1030,189 +967,28 @@
     ],
     [
       0,
-      1,
-      12,
-      "water",
-      "N"
-    ],
-    [
-      -1,
-      1,
-      9,
-      "glass",
-      ""
-    ],
-    [
-      1,
-      1,
-      9,
-      "glass",
-      ""
-    ],
-    [
-      -1,
-      1,
-      10,
-      "glass",
-      ""
-    ],
-    [
-      1,
-      1,
-      10,
-      "glass",
-      ""
-    ],
-    [
-      -1,
-      1,
-      11,
-      "glass",
-      ""
-    ],
-    [
-      1,
-      1,
-      11,
-      "glass",
-      ""
-    ],
-    [
-      -1,
-      1,
-      12,
-      "glass",
-      ""
-    ],
-    [
-      1,
-      1,
-      12,
-      "glass",
-      ""
-    ],
-    [
-      -1,
-      2,
-      8,
-      "glass",
-      ""
-    ],
-    [
-      1,
-      2,
-      8,
-      "glass",
-      ""
-    ],
-    [
-      -1,
-      2,
-      9,
-      "glass",
-      ""
-    ],
-    [
-      1,
-      2,
-      9,
-      "glass",
-      ""
-    ],
-    [
-      -1,
-      2,
-      10,
-      "glass",
-      ""
-    ],
-    [
-      1,
-      2,
-      10,
-      "glass",
-      ""
-    ],
-    [
-      -1,
-      2,
-      11,
-      "glass",
-      ""
-    ],
-    [
-      1,
-      2,
-      11,
-      "glass",
-      ""
-    ],
-    [
-      -1,
-      2,
-      12,
-      "glass",
-      ""
-    ],
-    [
-      1,
-      2,
-      12,
-      "glass",
-      ""
-    ],
-    [
       0,
-      3,
-      8,
-      "solid",
-      ""
-    ],
-    [
-      0,
-      3,
-      9,
-      "solid",
-      ""
-    ],
-    [
-      0,
-      3,
-      10,
-      "solid",
-      ""
-    ],
-    [
-      0,
-      3,
-      11,
-      "solid",
-      ""
-    ],
-    [
-      0,
-      1,
       13,
       "solid",
       ""
     ],
     [
       0,
-      1,
+      0,
       14,
       "solid",
       ""
     ],
     [
       0,
-      1,
+      0,
       15,
       "solid",
       ""
     ],
     [
       0,
-      1,
+      0,
       16,
       "solid",
       ""
@@ -1220,252 +996,350 @@
     [
       0,
       1,
-      17,
-      "solid",
-      ""
-    ],
-    [
-      0,
-      2,
-      17,
+      16,
       "water",
       "N"
     ],
     [
       0,
+      1,
+      17,
+      "solid",
+      ""
+    ],
+    [
+      0,
       2,
-      18,
+      17,
       "solid",
       ""
     ],
     [
       0,
       3,
-      18,
-      "solid",
-      ""
-    ],
-    [
-      0,
-      4,
-      18,
-      "glass",
-      ""
-    ],
-    [
-      -1,
-      2,
-      13,
-      "glass",
-      ""
-    ],
-    [
-      1,
-      2,
-      13,
-      "glass",
-      ""
-    ],
-    [
-      -1,
-      2,
-      14,
-      "glass",
-      ""
-    ],
-    [
-      1,
-      2,
-      14,
-      "glass",
-      ""
-    ],
-    [
-      -1,
-      2,
-      15,
-      "glass",
-      ""
-    ],
-    [
-      1,
-      2,
-      15,
-      "glass",
-      ""
-    ],
-    [
-      -1,
-      2,
-      16,
-      "glass",
-      ""
-    ],
-    [
-      1,
-      2,
-      16,
-      "glass",
-      ""
-    ],
-    [
-      -1,
-      2,
-      17,
-      "glass",
-      ""
-    ],
-    [
-      1,
-      2,
       17,
       "glass",
       ""
     ],
     [
       -1,
-      3,
+      1,
+      9,
+      "glass",
+      ""
+    ],
+    [
+      1,
+      1,
+      9,
+      "glass",
+      ""
+    ],
+    [
+      -1,
+      1,
+      10,
+      "glass",
+      ""
+    ],
+    [
+      1,
+      1,
+      10,
+      "glass",
+      ""
+    ],
+    [
+      -1,
+      1,
+      11,
+      "glass",
+      ""
+    ],
+    [
+      1,
+      1,
+      11,
+      "glass",
+      ""
+    ],
+    [
+      -1,
+      1,
       12,
       "glass",
       ""
     ],
     [
       1,
-      3,
+      1,
       12,
       "glass",
       ""
     ],
     [
       -1,
-      3,
+      1,
       13,
       "glass",
       ""
     ],
     [
       1,
-      3,
+      1,
       13,
       "glass",
       ""
     ],
     [
       -1,
-      3,
+      1,
       14,
       "glass",
       ""
     ],
     [
       1,
-      3,
+      1,
       14,
       "glass",
       ""
     ],
     [
       -1,
-      3,
+      1,
       15,
       "glass",
       ""
     ],
     [
       1,
-      3,
+      1,
       15,
       "glass",
       ""
     ],
     [
       -1,
-      3,
+      1,
       16,
       "glass",
       ""
     ],
     [
       1,
-      3,
+      1,
       16,
       "glass",
       ""
     ],
     [
       -1,
-      3,
-      17,
+      2,
+      8,
       "glass",
       ""
     ],
     [
       1,
-      3,
-      17,
+      2,
+      8,
+      "glass",
+      ""
+    ],
+    [
+      -1,
+      2,
+      9,
+      "glass",
+      ""
+    ],
+    [
+      1,
+      2,
+      9,
+      "glass",
+      ""
+    ],
+    [
+      -1,
+      2,
+      10,
+      "glass",
+      ""
+    ],
+    [
+      1,
+      2,
+      10,
+      "glass",
+      ""
+    ],
+    [
+      -1,
+      2,
+      11,
+      "glass",
+      ""
+    ],
+    [
+      1,
+      2,
+      11,
+      "glass",
+      ""
+    ],
+    [
+      -1,
+      2,
+      12,
+      "glass",
+      ""
+    ],
+    [
+      1,
+      2,
+      12,
+      "glass",
+      ""
+    ],
+    [
+      -1,
+      2,
+      13,
+      "glass",
+      ""
+    ],
+    [
+      1,
+      2,
+      13,
+      "glass",
+      ""
+    ],
+    [
+      -1,
+      2,
+      14,
+      "glass",
+      ""
+    ],
+    [
+      1,
+      2,
+      14,
+      "glass",
+      ""
+    ],
+    [
+      -1,
+      2,
+      15,
+      "glass",
+      ""
+    ],
+    [
+      1,
+      2,
+      15,
+      "glass",
+      ""
+    ],
+    [
+      -1,
+      2,
+      16,
+      "glass",
+      ""
+    ],
+    [
+      1,
+      2,
+      16,
       "glass",
       ""
     ],
     [
       0,
-      4,
+      3,
+      8,
+      "solid",
+      ""
+    ],
+    [
+      0,
+      3,
+      9,
+      "solid",
+      ""
+    ],
+    [
+      0,
+      3,
+      10,
+      "solid",
+      ""
+    ],
+    [
+      0,
+      3,
+      11,
+      "solid",
+      ""
+    ],
+    [
+      0,
+      3,
       12,
       "solid",
       ""
     ],
     [
       0,
-      4,
+      3,
       13,
       "solid",
       ""
     ],
     [
-      0,
-      4,
+      -1,
+      3,
       14,
-      "solid",
+      "glass",
+      ""
+    ],
+    [
+      1,
+      3,
+      14,
+      "glass",
       ""
     ],
     [
       -1,
-      4,
+      3,
       15,
       "glass",
       ""
     ],
     [
       1,
-      4,
+      3,
       15,
       "glass",
       ""
     ],
     [
       -1,
-      4,
+      3,
       16,
       "glass",
       ""
     ],
     [
       1,
-      4,
+      3,
       16,
-      "glass",
-      ""
-    ],
-    [
-      -1,
-      4,
-      17,
-      "glass",
-      ""
-    ],
-    [
-      1,
-      4,
-      17,
       "glass",
       ""
     ],
