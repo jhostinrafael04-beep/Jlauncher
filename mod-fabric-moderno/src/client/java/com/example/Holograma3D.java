@@ -26,7 +26,6 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import net.minecraft.world.item.DyeColor;
 
 import java.net.DatagramPacket;
 import java.net.DatagramSocket;
@@ -46,6 +45,7 @@ public class Holograma3D {
         public final BlockState estadoBloque;
         public final GizmoStyle estiloBorde;
         public final GizmoStyle estiloColocado;
+        public final GizmoStyle estiloError; // NUEVO: Estilo para bordes rojos de error
 
         public BloqueHolo(int dx, int dy, int dz, String tipo, String dir) {
             this.dx = dx;
@@ -55,7 +55,7 @@ public class Holograma3D {
             this.dir = dir;
 
             BlockState estado = Blocks.STONE_BRICKS.defaultBlockState();
-            int texTint = 0x7ADCF2FF; // Textura real al ~48% opacidad con ligero tinte plano azulado
+            int texTint = 0x7ADCF2FF; 
             int stroke = 0x667DD3FC;
             String label = "";
             int textCol = 0xFFFFFFFF;
@@ -158,6 +158,7 @@ public class Holograma3D {
             this.colorTexto = textCol;
             this.estiloBorde = GizmoStyle.stroke(stroke, 1.3F);
             this.estiloColocado = GizmoStyle.stroke(0x3822C55E, 1.0F);
+            this.estiloError = GizmoStyle.stroke(0xFFFF2222, 2.5F); // NUEVO: Rojo brillante y más grueso para errores
         }
     }
 
@@ -229,7 +230,6 @@ public class Holograma3D {
         hilo.start();
     }
 
-    // Dibuja los modelos reales de Minecraft en modo fantasma semitransparente
     public static void emitirBloquesTexturizados(PoseStack poseStack, SubmitNodeCollector collector, LevelRenderState levelState) {
         if (!visible || bloques.isEmpty() || levelState == null || levelState.cameraRenderState == null || levelState.cameraRenderState.pos == null) {
             return;
@@ -322,7 +322,6 @@ public class Holograma3D {
         Gizmos.arrow(centro.subtract(vx * 0.6, vy * 0.6, vz * 0.6), centro.add(vx, vy, vz), color, 2.5F);
     }
 
-    // Dibuja los bordes nítidos estilo Litematica + flechas + etiquetas al acercarse
     public static void emitirGizmos() {
         if (!visible || bloques.isEmpty()) {
             return;
@@ -353,9 +352,24 @@ public class Holograma3D {
 
             if (distX <= 40 && distZ <= 40 && distY <= 28) {
                 BlockPos pos = new BlockPos(mx, my, mz);
-                boolean vacio = client.level.getBlockState(pos).isAir();
-                Gizmos.cuboid(crearCajaBorde(mx, my, mz, b.tipo), vacio ? b.estiloBorde : b.estiloColocado);
+                BlockState estadoReal = client.level.getBlockState(pos);
+                boolean vacio = estadoReal.isAir();
 
+                // NUEVA LÓGICA DE ERROR:
+                // Si el espacio NO está vacío, pero el bloque real del mundo NO coincide con el estado del holograma, es un ERROR (ej. pared movida).
+                boolean esError = !vacio && estadoReal.getBlock() != b.estadoBloque.getBlock();
+
+                // Seleccionar el estilo de borde (Si hay error, pinta en ROJO brillante; si está colocado bien, usa estiloColocado; si está vacío, estiloBorde)
+                GizmoStyle estiloActual;
+                if (esError) {
+                    estiloActual = b.estiloError; // Rojo brillante
+                } else {
+                    estiloActual = vacio ? b.estiloBorde : b.estiloColocado;
+                }
+
+                Gizmos.cuboid(crearCajaBorde(mx, my, mz, b.tipo), estiloActual);
+
+                // Si está vacío (falta poner el bloque), dibuja etiquetas y flechas normalmente
                 if (vacio) {
                     if (!b.dir.isEmpty()) {
                         dibujarFlechaDireccion(mx, my, mz, b.dir, b.colorTexto);
