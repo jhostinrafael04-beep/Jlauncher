@@ -168,12 +168,17 @@ class PanelRadar:
             try:
                 datos, _ = self.sock_udp.recvfrom(16384)
                 mensaje = datos.decode("utf-8").strip()
-                
+
                 if mensaje.startswith("SEED_CLUE|"):
                     partes = mensaje.split("|")
                     if len(partes) >= 4 and cloud_seed and hasattr(cloud_seed, "registrar_pista_auto"):
                         cloud_seed.registrar_pista_auto(partes[1], int(partes[2]), int(partes[3]))
-                        
+
+                elif mensaje.startswith("SEED_BIOME|"):
+                    partes = mensaje.split("|")
+                    if len(partes) >= 4 and cloud_seed and hasattr(cloud_seed, "registrar_bioma_auto"):
+                        cloud_seed.registrar_bioma_auto(partes[1], int(partes[2]), int(partes[3]))
+
                 elif mensaje.startswith("POS|"):
                     lineas = mensaje.splitlines()
                     cabecera = lineas[0].split("|")
@@ -184,9 +189,6 @@ class PanelRadar:
                         dim_raw = cabecera[4].strip()
                         bioma = cabecera[5].strip() if len(cabecera) > 5 else "minecraft:plains"
                         dim_calc = "Nether" if "nether" in dim_raw.lower() else "Overworld"
-                        
-                    if cloud_seed and self.normalizar_dimension(dim_raw) == "Overworld" and hasattr(cloud_seed, "registrar_bioma_auto"):
-                            cloud_seed.registrar_bioma_auto(bioma, px, pz)
 
                         minerales_scan = {}
                         for linea in lineas[1:]:
@@ -219,6 +221,12 @@ class PanelRadar:
                 break
             except Exception:
                 continue
+
+    def _actualizar_calc(self, y_str, dim):
+        if hasattr(self.app, "panel_calc"):
+            self.app.panel_calc.actualizar_desde_juego(y_str, dim)
+        elif hasattr(self.app, "actualizar_desde_juego"):
+            self.app.actualizar_desde_juego(y_str, dim)
 
     def _actualizar_calc(self, y_str, dim):
         if hasattr(self.app, "panel_calc"):
