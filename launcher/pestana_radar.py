@@ -174,7 +174,7 @@ class PanelRadar:
                     if len(partes) >= 4 and cloud_seed and hasattr(cloud_seed, "registrar_pista_auto"):
                         cloud_seed.registrar_pista_auto(partes[1], int(partes[2]), int(partes[3]))
                         
-                if mensaje.startswith("POS|"):
+                elif mensaje.startswith("POS|"):
                     lineas = mensaje.splitlines()
                     cabecera = lineas[0].split("|")
                     if len(cabecera) >= 5:
