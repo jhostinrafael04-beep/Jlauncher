@@ -2,7 +2,10 @@ package com.example;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Holder;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 
@@ -11,15 +14,62 @@ import java.net.DatagramSocket;
 import java.net.InetAddress;
 import java.nio.charset.StandardCharsets;
 import java.util.HashSet;
+import java.util.Optional;
 import java.util.Set;
 
 public class obtencion_seed {
     private static final Set<Long> CHUNKS_ESCANEADOS = new HashSet<>();
     private static final Set<String> PISTAS_ENVIADAS = new HashSet<>();
     private static Level ultimoLevel = null;
+    private static int contadorTicks = 0;
+
+    private static int ultimoBiomaX = Integer.MAX_VALUE;
+    private static int ultimoBiomaZ = Integer.MAX_VALUE;
+    private static String ultimoBiomaNombre = "";
 
     private static long packChunk(int cx, int cz) {
         return (((long) cx) << 32) | (cz & 0xFFFFFFFFL);
+    }
+
+    public static void alHacerTick(Minecraft client) {
+        if (client == null || client.player == null || client.level == null) return;
+        contadorTicks++;
+        if (contadorTicks < 20) return; // 1 vez por segundo
+        contadorTicks = 0;
+
+        escanearEntorno(client);
+        enviarBiomaActual(client);
+    }
+
+    private static void enviarBiomaActual(Minecraft client) {
+        if (client.level.dimension() != Level.OVERWORLD) return;
+
+        int px = client.player.getBlockX();
+        int py = client.player.getBlockY();
+        int pz = client.player.getBlockZ();
+
+        String bioma = "";
+        try {
+            Holder<Biome> holder = client.level.getBiome(new BlockPos(px, py, pz));
+            Optional<ResourceKey<Biome>> keyOpt = holder.unwrapKey();
+            if (keyOpt.isPresent()) {
+                String raw = keyOpt.get().toString();
+                int idx = raw.lastIndexOf(" / ");
+                if (idx != -1 && raw.endsWith("]")) {
+                    bioma = raw.substring(idx + 3, raw.length() - 1);
+                }
+            }
+        } catch (Exception ignored) {}
+
+        if (bioma.isEmpty()) return;
+        if (bioma.equals(ultimoBiomaNombre) && Math.abs(px - ultimoBiomaX) < 32 && Math.abs(pz - ultimoBiomaZ) < 32) {
+            return;
+        }
+        ultimoBiomaNombre = bioma;
+        ultimoBiomaX = px;
+        ultimoBiomaZ = pz;
+
+        enviarUdp("SEED_BIOME|" + bioma + "|" + px + "|" + pz);
     }
 
     public static void escanearEntorno(Minecraft client) {
@@ -36,7 +86,6 @@ public class obtencion_seed {
         int pCz = client.player.getBlockZ() >> 4;
         int procesados = 0;
 
-        // Recorre en espiral simple alrededor del jugador: máx 3 chunks nuevos por segundo (cero lag)
         for (int r = 0; r <= 4 && procesados < 3; r++) {
             for (int dx = -r; dx <= r && procesados < 3; dx++) {
                 for (int dz = -r; dz <= r && procesados < 3; dz++) {
@@ -114,29 +163,40 @@ public class obtencion_seed {
 
     private static boolean esChozaBruja(Level level, BlockPos.MutableBlockPos p, int x, int y, int z) {
         if (!level.getBlockState(p.set(x, y - 1, z)).is(Blocks.SPRUCE_PLANKS)) return false;
-        for (int dx = -2; dx <= 2; dx++) {
-            for (int dz = -2; dz <= 2; dz++) {
-                if (level.getBlockState(p.set(x + dx, y, z + dz)).is(Blocks.CRAFTING_TABLE)) {
-                    return true;
+        boolean tieneMesa = false;
+        boolean tieneHongo = false;
+        for (int dx = -3; dx <= 3; dx++) {
+            for (int dz = -3; dz <= 3; dz++) {
+                if (Math.abs(dx) <= 2 && Math.abs(dz) <= 2) {
+                    if (level.getBlockState(p.set(x + dx, y, z + dz)).is(Blocks.CRAFTING_TABLE)) {
+                        tieneMesa = true;
+                    }
+                }
+                if (level.getBlockState(p.set(x + dx, y, z + dz)).is(Blocks.POTTED_RED_MUSHROOM)
+                    || level.getBlockState(p.set(x + dx, y + 1, z + dz)).is(Blocks.POTTED_RED_MUSHROOM)) {
+                    tieneHongo = true;
                 }
             }
         }
-        return false;
+        return tieneMesa && tieneHongo;
     }
 
     private static boolean esIglu(Level level, BlockPos.MutableBlockPos p, int x, int y, int z) {
         boolean tieneHorno = false;
         boolean tieneMesa = false;
         boolean tieneNieve = false;
+        boolean tieneHielo = false;
         for (int dx = -3; dx <= 3; dx++) {
             for (int dz = -3; dz <= 3; dz++) {
                 BlockState s0 = level.getBlockState(p.set(x + dx, y, z + dz));
+                BlockState s1 = level.getBlockState(p.set(x + dx, y + 1, z + dz));
                 if (s0.is(Blocks.FURNACE)) tieneHorno = true;
                 if (s0.is(Blocks.CRAFTING_TABLE)) tieneMesa = true;
-                if (level.getBlockState(p.set(x + dx, y + 1, z + dz)).is(Blocks.SNOW_BLOCK)) tieneNieve = true;
+                if (s1.is(Blocks.SNOW_BLOCK)) tieneNieve = true;
+                if (s1.is(Blocks.ICE)) tieneHielo = true;
             }
         }
-        return tieneHorno && tieneMesa && tieneNieve;
+        return tieneHorno && tieneMesa && tieneNieve && tieneHielo;
     }
 
     private static boolean esTemploJungla(Level level, BlockPos.MutableBlockPos p, int x, int y, int z) {
@@ -158,10 +218,11 @@ public class obtencion_seed {
     private static void enviarPista(String tipo, int cx, int cz) {
         String clave = tipo + "|" + cx + "|" + cz;
         if (!PISTAS_ENVIADAS.add(clave)) return;
+        enviarUdp("SEED_CLUE|" + clave);
+    }
 
+    private static void enviarUdp(String msg) {
         int puerto = Integer.getInteger("radar.port", 25599);
-        String msg = "SEED_CLUE|" + clave;
-
         new Thread(() -> {
             try (DatagramSocket socket = new DatagramSocket()) {
                 byte[] datos = msg.getBytes(StandardCharsets.UTF_8);
