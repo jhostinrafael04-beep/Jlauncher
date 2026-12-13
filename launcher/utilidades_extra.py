@@ -101,3 +101,27 @@ def detectar_semilla_mundo_activo():
         return None, "Falta la librería 'nbtlib'. Instálala con 'pip install nbtlib'."
     except Exception as e:
         return None, f"Error: {e}"
+# ==========================================
+# 4. BUSCADOR DE BIOMAS Y ESTRUCTURAS
+# ==========================================
+def estimar_ubicacion_biomas(player_x, player_z):
+    """
+    Calcula una estimación geométrica de dónde suelen encontrarse
+    ciertos biomas y estructuras principales según la distribución de Minecraft.
+    """
+    biomas_referencia = [
+        {"biome": "Desierto / Mesa", "dir_sugerida": "Generalmente en zonas cálidas (alejarte del spawn hacia el Norte o Sur)"},
+        {"biome": "Selva (Jungle)", "dir_sugerida": "Suele generarse a más de 1000 bloques del spawn en franjas húmedas"},
+        {"biome": "Tundra / Zonas Heladas", "dir_sugerida": "Suelen aparecer en latitudes con climas fríos"},
+        {"biome": "Monumento Oceánico", "dir_sugerida": "En cualquier océano profundo a partir de 300 bloques del spawn"}
+    ]
+    
+    # Aquí puedes añadir lógica para calcular cuadrantes exactos si pones la semilla del mundo
+    resultados = []
+    for b in biomas_referencia:
+        resultados.append({
+            "bioma": b["biome"],
+            "consejo": b["dir_sugerida"]
+        })
+        
+    return resultados
