@@ -139,12 +139,34 @@ def agregar_pestanas(root, app=None):
         tab_seed = ttk.Frame(nb, padding=10)
         nb.add(tab_seed, text="Semilla / UDP")
 
-        if cloud_seed and hasattr(cloud_seed, "abrir_ventana_cloud_seed"):
+       if cloud_seed and hasattr(cloud_seed, "abrir_ventana_cloud_seed"):
+            f_auto = ttk.Frame(tab_seed)
+            f_auto.pack(fill=tk.X, pady=(0, 8))
             ttk.Button(
-                tab_seed,
-                text="Abrir Buscador Real de Seed en Colab (Servidores)",
+                f_auto,
+                text="Abrir Buscador Automático de Seed (Servidores)",
                 command=lambda: cloud_seed.abrir_ventana_cloud_seed(tab_seed)
-            ).pack(fill=tk.X, pady=(0, 8))
+            ).pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(0, 6))
+            if hasattr(cloud_seed, "reiniciar_auto"):
+                ttk.Button(f_auto, text="Reiniciar Pistas", command=cloud_seed.reiniciar_auto).pack(side=tk.RIGHT)
+
+            lbl_auto = ttk.Label(
+                tab_seed,
+                text="Auto-Seed: esperando pistas mientras exploras el servidor...",
+                foreground="#34d399",
+                wraplength=680,
+                font=("Segoe UI", 9, "bold")
+            )
+            lbl_auto.pack(anchor=tk.W, pady=(0, 6))
+
+            if hasattr(cloud_seed, "suscribir_estado"):
+                def _refrescar_auto():
+                    if not lbl_auto.winfo_exists():
+                        return
+                    est = cloud_seed.obtener_estado_auto()
+                    lbl_auto.config(text=f"Auto-Seed: {est['estado']}")
+                cloud_seed.suscribir_estado(lambda: tab_seed.after(0, _refrescar_auto) if tab_seed.winfo_exists() else None)
+                _refrescar_auto()
 
         if utilidades_extra:
             lbl_local = ttk.Label(tab_seed, text="Semilla mundo local: sin detectar")
