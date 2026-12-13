@@ -28,6 +28,11 @@ import seguridad
 import updater
 import launcher_java
 
+try:
+    import cloud_seed
+except ImportError:
+    cloud_seed = None
+
 
 def _error_fatal(mensaje: str):
     root = tk.Tk()
@@ -365,10 +370,16 @@ def _activar_importador_en_pestana():
             self.combo_cat.set("Todas")
             self.aplicar_filtros()
 
-        ttk.Button(barra, text="+ Importar .json", command=_importar_archivo).pack(side=tk.LEFT, padx=(0, 4))
+        ttk.Button(barra, text="+ .json", command=_importar_archivo).pack(side=tk.LEFT, padx=(0, 4))
         ttk.Button(barra, text="Pegar JSON", command=_pegar_json).pack(side=tk.LEFT, padx=(0, 4))
-        ttk.Button(barra, text="Subir a GitHub", command=_subir_actual_github).pack(side=tk.LEFT, padx=(0, 4))
-        ttk.Button(barra, text="Quitar custom", command=_quitar_custom).pack(side=tk.RIGHT)
+        ttk.Button(barra, text="Subir GitHub", command=_subir_actual_github).pack(side=tk.LEFT, padx=(0, 4))
+        if cloud_seed:
+            ttk.Button(
+                barra,
+                text="Seed Colab",
+                command=lambda: cloud_seed.abrir_ventana_cloud_seed(self.parent)
+            ).pack(side=tk.LEFT, padx=(0, 4))
+        ttk.Button(barra, text="Quitar", command=_quitar_custom).pack(side=tk.RIGHT)
 
     granjas.PanelGranjas._construir_ui = construir_con_importador
 
