@@ -34,6 +34,52 @@ except Exception:
 
 RUTA_SEMILLA = os.path.join(_DIR_BASE, "seed_actual.json")
 
+# Estado de captura automática en vivo
+_auto_lock = threading.Lock()
+_auto_pistas = []
+_auto_biomas = []
+_auto_seed = None
+_auto_estado = "Esperando pistas automáticas del juego (camina/vuela en Overworld)..."
+_auto_buscando = False
+_ultimo_intento_sig = None
+_callbacks_estado = []
+
+
+def _notificar_callbacks():
+    for cb in list(_callbacks_estado):
+        try:
+            cb()
+        except Exception:
+            pass
+
+
+def suscribir_estado(cb):
+    if cb not in _callbacks_estado:
+        _callbacks_estado.append(cb)
+
+
+def obtener_estado_auto():
+    with _auto_lock:
+        return {
+            "pistas": list(_auto_pistas),
+            "biomas": list(_auto_biomas),
+            "seed": _auto_seed,
+            "estado": _auto_estado,
+            "buscando": _auto_buscando,
+        }
+
+
+def reiniciar_auto():
+    global _auto_seed, _auto_estado, _auto_buscando, _ultimo_intento_sig
+    with _auto_lock:
+        _auto_pistas.clear()
+        _auto_biomas.clear()
+        _auto_seed = None
+        _auto_buscando = False
+        _ultimo_intento_sig = None
+        _auto_estado = "Pistas reiniciadas. Esperando estructuras y biomas del juego..."
+    _notificar_callbacks()
+
 
 def _buscar_cracker_exe():
     candidatos = [
@@ -99,7 +145,7 @@ def calcular_seed_local(pistas: list, biomas: list, hilos: int = 8) -> dict:
                 cant = l.split()[1]
                 return {
                     "estado": "faltan_pistas",
-                    "mensaje": f"Aún hay {cant} candidatos en los bits bajos (máx 256). Agrega 1 o 2 estructuras más (templo_desierto / outpost / iglu / bruja / barco)."
+                    "mensaje": f"Aún hay {cant} candidatos en los bits bajos (máx 256). Pasa por 1 o 2 estructuras más."
                 }
             if l.startswith("INVALID_OFFSET"):
                 return {"estado": "error", "mensaje": f"Coordenada de chunk fuera de rango válido ({l})."}
@@ -112,7 +158,7 @@ def calcular_seed_local(pistas: list, biomas: list, hilos: int = 8) -> dict:
             return {"estado": "exito", "seed": seeds64[0], "todas_64": seeds64}
         if seeds48:
             return {"estado": "parcial_48", "seed48": seeds48[0], "todas_48": seeds48}
-        return {"estado": "no_encontrada", "mensaje": "Ninguna semilla coincide con esas pistas. Revisa que cada chunk sea la esquina de inicio."}
+        return {"estado": "no_encontrada", "mensaje": "Ninguna semilla coincide con esas pistas."}
     finally:
         if ruta_in and os.path.exists(ruta_in):
             try:
@@ -127,10 +173,104 @@ def guardar_seed(seed_str: str):
         json.dump({"seed": str(seed_str)}, f, indent=2)
 
 
+def _intentar_auto_crack():
+    global _auto_buscando, _ultimo_intento_sig, _auto_estado, _auto_seed
+    with _auto_lock:
+        if _auto_buscando or _auto_seed is not None:
+            return
+        if len(_auto_pistas) < 3 or len(_auto_biomas) < 2:
+            _auto_estado = (
+                f"Capturando solo | Estructuras: {len(_auto_pistas)}/3 | "
+                f"Biomas: {len(_auto_biomas)}/2"
+            )
+            _notificar_callbacks()
+            return
+        sig = (len(_auto_pistas), min(len(_auto_biomas), 4))
+        if sig == _ultimo_intento_sig:
+            return
+        _ultimo_intento_sig = sig
+        _auto_buscando = True
+        pistas_copia = list(_auto_pistas)
+        biomas_copia = list(_auto_biomas[:4])
+        _auto_estado = f"Calculando seed automáticamente ({len(pistas_copia)} estructuras, {len(biomas_copia)} biomas)..."
+    _notificar_callbacks()
+
+    def _worker():
+        global _auto_buscando, _auto_estado, _auto_seed
+        hilos = max(1, (os.cpu_count() or 8) // 2)
+        try:
+            res = calcular_seed_local(pistas_copia, biomas_copia, hilos=hilos)
+            est = res.get("estado")
+            with _auto_lock:
+                if est == "exito":
+                    _auto_seed = res["seed"]
+                    guardar_seed(_auto_seed)
+                    _auto_estado = f"¡SEED ENCONTRADA AUTOMÁTICAMENTE!: {_auto_seed}"
+                elif est == "parcial_48":
+                    _auto_estado = f"Seed 48-bit ({res['seed48']}) — camina por otro bioma distinto para 64 bits"
+                elif est == "faltan_pistas":
+                    _auto_estado = f"Falta 1 estructura más (llevas {len(_auto_pistas)}). Sigue explorando..."
+                else:
+                    _auto_estado = res.get("mensaje", "Sin coincidencia estándar.")
+        except Exception as e:
+            with _auto_lock:
+                _auto_estado = f"Error motor seed: {e}"
+        finally:
+            with _auto_lock:
+                _auto_buscando = False
+            _notificar_callbacks()
+
+    threading.Thread(target=_worker, daemon=True).start()
+
+
+def registrar_pista_auto(tipo: str, cx: int, cz: int):
+    tipo = str(tipo).lower().strip()
+    if tipo not in ESTRUCTURAS_MC:
+        return
+    sp = ESTRUCTURAS_MC[tipo][0]
+    reg_x, reg_z = cx // sp, cz // sp
+
+    agregado = False
+    with _auto_lock:
+        if _auto_seed is not None:
+            return
+        for p in _auto_pistas:
+            if p["tipo"] == tipo and (p["cx"] // sp == reg_x and p["cz"] // sp == reg_z):
+                return
+        _auto_pistas.append({"tipo": tipo, "cx": cx, "cz": cz})
+        agregado = True
+
+    if agregado:
+        _intentar_auto_crack()
+
+
+def registrar_bioma_auto(bioma_raw: str, bx: int, bz: int):
+    b = str(bioma_raw).strip().lower()
+    if b.startswith("minecraft:"):
+        b = b[10:]
+    if not b or b in ("the_void", "nether_wastes", "the_end"):
+        return
+
+    agregado = False
+    with _auto_lock:
+        if _auto_seed is not None or len(_auto_biomas) >= 5:
+            return
+        for ex in _auto_biomas:
+            if abs(ex["x"] - bx) < 48 and abs(ex["z"] - bz) < 48:
+                return
+            if ex["bioma"] == b and len(_auto_biomas) >= 2:
+                return
+        _auto_biomas.append({"x": int(bx), "z": int(bz), "bioma": b})
+        agregado = True
+
+    if agregado:
+        _intentar_auto_crack()
+
+
 def abrir_ventana_cloud_seed(parent=None):
     win = tk.Toplevel(parent) if parent else tk.Tk()
-    win.title("JLauncher - Buscador Real de Seed (Motor Interno)")
-    win.geometry("580x560")
+    win.title("JLauncher - Buscador Automático de Seed (Motor Interno)")
+    win.geometry("600x600")
     if parent:
         win.transient(parent)
 
@@ -143,8 +283,8 @@ def abrir_ventana_cloud_seed(parent=None):
     frm.pack(fill=tk.BOTH, expand=True)
 
     f_top = ttk.Frame(frm)
-    f_top.pack(fill=tk.X, pady=(0, 8))
-    ttk.Label(f_top, text=f"Motor integrado cubiomes (tu PC tiene {max_hilos} hilos) — Usar:").pack(side=tk.LEFT)
+    f_top.pack(fill=tk.X, pady=(0, 6))
+    ttk.Label(f_top, text=f"Motor cubiomes ({max_hilos} hilos) — Usar:").pack(side=tk.LEFT)
     cmb_hilos = ttk.Combobox(
         f_top,
         values=[str(i) for i in (2, 4, 6, 8, 12, max_hilos) if i <= max_hilos],
@@ -153,12 +293,12 @@ def abrir_ventana_cloud_seed(parent=None):
     )
     cmb_hilos.set(str(hilos_def))
     cmb_hilos.pack(side=tk.LEFT, padx=(6, 4))
-    ttk.Label(f_top, text="hilos (mitad = cero lag en Minecraft)").pack(side=tk.LEFT)
+    ttk.Label(f_top, text="hilos").pack(side=tk.LEFT)
 
     # 1. Sección estructuras
     box_est = ttk.LabelFrame(
         frm,
-        text="1. Pistas de Estructuras (4-5 templos/outposts/iglús/barcos = ~2-6 segs)",
+        text="1. Pistas de Estructuras (se llenan solas al jugar, o agrega a mano)",
         padding=6,
     )
     box_est.pack(fill=tk.X, pady=(0, 8))
@@ -166,7 +306,7 @@ def abrir_ventana_cloud_seed(parent=None):
     f1 = ttk.Frame(box_est)
     f1.pack(fill=tk.X)
     cmb_tipo = ttk.Combobox(f1, values=list(ESTRUCTURAS_MC.keys()), state="readonly", width=16)
-    cmb_tipo.set("outpost")
+    cmb_tipo.set("templo_desierto")
     cmb_tipo.pack(side=tk.LEFT, padx=(0, 6))
 
     ttk.Label(f1, text="Chunk X:").pack(side=tk.LEFT)
@@ -195,7 +335,7 @@ def abrir_ventana_cloud_seed(parent=None):
     ttk.Button(f1, text="+ Agregar", command=_add_pista).pack(side=tk.LEFT)
 
     # 2. Sección biomas
-    box_bio = ttk.LabelFrame(frm, text="2. Biomas para sacar los 64 bits (2 o 3)", padding=6)
+    box_bio = ttk.LabelFrame(frm, text="2. Biomas para sacar los 64 bits (se llenan solos al jugar)", padding=6)
     box_bio.pack(fill=tk.X, pady=(0, 8))
 
     f2 = ttk.Frame(box_bio)
@@ -231,19 +371,38 @@ def abrir_ventana_cloud_seed(parent=None):
 
     ttk.Button(f2, text="+ Agregar", command=_add_bioma).pack(side=tk.LEFT)
 
-    lbl_res = ttk.Label(frm, text="Listo para buscar en segundo plano.", font=("Segoe UI", 10, "bold"), wraplength=540)
+    lbl_res = ttk.Label(frm, text="Listo.", font=("Segoe UI", 10, "bold"), wraplength=560)
     lbl_res.pack(pady=8)
 
-    def _limpiar():
+    def _cargar_auto_en_vista():
+        est = obtener_estado_auto()
         pistas.clear()
         biomas.clear()
         lst_pistas.delete(0, tk.END)
         lst_bio.delete(0, tk.END)
-        lbl_res.config(text="Listo para buscar en segundo plano.")
+        for p in est["pistas"]:
+            pistas.append(dict(p))
+            lst_pistas.insert(tk.END, f"[AUTO] {p['tipo']} -> Chunk ({p['cx']}, {p['cz']})")
+        for b in est["biomas"]:
+            biomas.append(dict(b))
+            lst_bio.insert(tk.END, f"[AUTO] {b['bioma']} en ({b['x']}, {b['z']})")
+        lbl_res.config(text=est["estado"])
+
+    _cargar_auto_en_vista()
+
+    def _al_cambiar_auto():
+        if win.winfo_exists():
+            win.after(0, _cargar_auto_en_vista)
+
+    suscribir_estado(_al_cambiar_auto)
+
+    def _limpiar():
+        reiniciar_auto()
+        _cargar_auto_en_vista()
 
     def _buscar():
         if len(pistas) < 2:
-            messagebox.showwarning("Pocas pistas", "Agrega al menos 3 estructuras (ideal 4-5).", parent=win)
+            messagebox.showwarning("Pocas pistas", "Agrega o explora al menos 3 estructuras.", parent=win)
             return
         hilos = int(cmb_hilos.get())
         btn_buscar.config(state=tk.DISABLED)
@@ -275,9 +434,9 @@ def abrir_ventana_cloud_seed(parent=None):
 
     f_btn = ttk.Frame(frm)
     f_btn.pack(fill=tk.X)
-    btn_buscar = ttk.Button(f_btn, text="Calcular Seed en Segundo Plano", command=_buscar)
+    btn_buscar = ttk.Button(f_btn, text="Calcular Seed Ahora", command=_buscar)
     btn_buscar.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(0, 6))
-    ttk.Button(f_btn, text="Limpiar", command=_limpiar).pack(side=tk.RIGHT)
+    ttk.Button(f_btn, text="Reiniciar Pistas", command=_limpiar).pack(side=tk.RIGHT)
 
     if not parent:
         win.mainloop()
