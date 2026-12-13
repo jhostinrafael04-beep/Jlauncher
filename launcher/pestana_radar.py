@@ -2,6 +2,10 @@ import math
 import socket
 import threading
 import time
+try:
+    import cloud_seed
+except ImportError:
+    cloud_seed = None
 import tkinter as tk
 from tkinter import ttk, messagebox
 
