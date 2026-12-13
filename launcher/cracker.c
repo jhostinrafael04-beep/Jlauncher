@@ -3,9 +3,12 @@
 #include <stdlib.h>
 #include <stdint.h>
 #include <string.h>
-#include <omp.h>
 #include "generator.h"
 #include "util.h"
+
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#include <windows.h>
 
 typedef struct {
     int spacing;
@@ -91,6 +94,119 @@ static int check_full48(uint64_t seed48, const StructReq *reqs, int n) {
     return 1;
 }
 
+static int obtener_hilos(void) {
+    const char *env = getenv("OMP_NUM_THREADS");
+    int n = 0;
+    if (env && *env) n = atoi(env);
+    if (n <= 0) {
+        SYSTEM_INFO si;
+        GetSystemInfo(&si);
+        n = (int)si.dwNumberOfProcessors;
+    }
+    if (n < 1) n = 1;
+    if (n > 64) n = 64;
+    return n;
+}
+
+typedef struct {
+    uint64_t low;
+    const StructReq *reqs;
+    int n_struct;
+    uint64_t next_hi;
+    CRITICAL_SECTION cs;
+    uint64_t *found48;
+    int *n_found48;
+} Task48;
+
+static DWORD WINAPI worker48(LPVOID arg) {
+    Task48 *t = (Task48 *)arg;
+    const uint64_t limit = (1ULL << 28);
+    const uint64_t chunk = 131072ULL;
+
+    for (;;) {
+        uint64_t start, end;
+        EnterCriticalSection(&t->cs);
+        if (*(t->n_found48) >= 64 || t->next_hi >= limit) {
+            LeaveCriticalSection(&t->cs);
+            break;
+        }
+        start = t->next_hi;
+        end = start + chunk;
+        if (end > limit) end = limit;
+        t->next_hi = end;
+        LeaveCriticalSection(&t->cs);
+
+        for (uint64_t hi = start; hi < end; hi++) {
+            uint64_t cand = (hi << 20) | t->low;
+            if (check_full48(cand, t->reqs, t->n_struct)) {
+                EnterCriticalSection(&t->cs);
+                if (*(t->n_found48) < 64) {
+                    t->found48[(*(t->n_found48))++] = cand;
+                }
+                LeaveCriticalSection(&t->cs);
+            }
+        }
+    }
+    return 0;
+}
+
+typedef struct {
+    uint64_t s48;
+    const BiomeReq *breqs;
+    int n_biome;
+    uint64_t next_hi16;
+    CRITICAL_SECTION cs;
+    int *total64;
+} Task64;
+
+static DWORD WINAPI worker64(LPVOID arg) {
+    Task64 *t = (Task64 *)arg;
+    Generator *g = (Generator *)malloc(sizeof(Generator));
+    if (!g) return 1;
+    setupGenerator(g, MC_NEWEST, 0);
+
+    const uint64_t limit = 65536ULL;
+    const uint64_t chunk = 256ULL;
+
+    for (;;) {
+        uint64_t start, end;
+        EnterCriticalSection(&t->cs);
+        if (*(t->total64) >= 32 || t->next_hi16 >= limit) {
+            LeaveCriticalSection(&t->cs);
+            break;
+        }
+        start = t->next_hi16;
+        end = start + chunk;
+        if (end > limit) end = limit;
+        t->next_hi16 = end;
+        LeaveCriticalSection(&t->cs);
+
+        for (uint64_t hi16 = start; hi16 < end; hi16++) {
+            uint64_t full = (hi16 << 48) | t->s48;
+            applySeed(g, DIM_OVERWORLD, full);
+            int ok = 1;
+            for (int b = 0; b < t->n_biome; b++) {
+                int bid = getBiomeAt(g, 1, t->breqs[b].bx, 64, t->breqs[b].bz);
+                const char *bname = biome2str(MC_NEWEST, bid);
+                if (!bname || strcmp(bname, t->breqs[b].biome) != 0) {
+                    ok = 0;
+                    break;
+                }
+            }
+            if (ok) {
+                EnterCriticalSection(&t->cs);
+                if (*(t->total64) < 32) {
+                    printf("SEED64 %" PRId64 "\n", (int64_t)full);
+                    (*(t->total64))++;
+                }
+                LeaveCriticalSection(&t->cs);
+            }
+        }
+    }
+    free(g);
+    return 0;
+}
+
 int main(int argc, char **argv) {
     if (argc < 2) return 1;
     FILE *f = fopen(argv[1], "r");
@@ -150,22 +266,33 @@ int main(int argc, char **argv) {
         return 0;
     }
 
+    int n_threads = obtener_hilos();
+    HANDLE handles[64];
+
     uint64_t found48[64];
     int n_found48 = 0;
 
+    Task48 t48;
+    t48.reqs = reqs;
+    t48.n_struct = n_struct;
+    t48.found48 = found48;
+    t48.n_found48 = &n_found48;
+    InitializeCriticalSection(&t48.cs);
+
     for (int idx = 0; idx < n_lows && n_found48 < 64; idx++) {
-        uint64_t low = lows[idx];
-        #pragma omp parallel for schedule(dynamic, 131072)
-        for (uint64_t hi = 0; hi < (1ULL << 28); hi++) {
-            uint64_t cand = (hi << 20) | low;
-            if (check_full48(cand, reqs, n_struct)) {
-                #pragma omp critical
-                {
-                    if (n_found48 < 64) found48[n_found48++] = cand;
-                }
+        t48.low = lows[idx];
+        t48.next_hi = 0;
+        for (int i = 0; i < n_threads; i++) {
+            handles[i] = CreateThread(NULL, 0, worker48, &t48, 0, NULL);
+        }
+        for (int i = 0; i < n_threads; i++) {
+            if (handles[i]) {
+                WaitForSingleObject(handles[i], INFINITE);
+                CloseHandle(handles[i]);
             }
         }
     }
+    DeleteCriticalSection(&t48.cs);
     free(lows);
 
     if (n_found48 == 0) {
@@ -181,37 +308,27 @@ int main(int argc, char **argv) {
     }
 
     int total64 = 0;
+    Task64 t64;
+    t64.breqs = breqs;
+    t64.n_biome = n_biome;
+    t64.total64 = &total64;
+    InitializeCriticalSection(&t64.cs);
+
     for (int k = 0; k < n_found48 && total64 < 32; k++) {
-        uint64_t s48 = found48[k];
-        #pragma omp parallel
-        {
-            Generator g;
-            setupGenerator(&g, MC_NEWEST, 0);
-            #pragma omp for schedule(dynamic, 256)
-            for (uint64_t hi16 = 0; hi16 < 65536ULL; hi16++) {
-                uint64_t full = (hi16 << 48) | s48;
-                applySeed(&g, DIM_OVERWORLD, full);
-                int ok = 1;
-                for (int b = 0; b < n_biome; b++) {
-                    int bid = getBiomeAt(&g, 1, breqs[b].bx, 64, breqs[b].bz);
-                    const char *bname = biome2str(MC_NEWEST, bid);
-                    if (!bname || strcmp(bname, breqs[b].biome) != 0) {
-                        ok = 0;
-                        break;
-                    }
-                }
-                if (ok) {
-                    #pragma omp critical
-                    {
-                        if (total64 < 32) {
-                            printf("SEED64 %" PRId64 "\n", (int64_t)full);
-                            total64++;
-                        }
-                    }
-                }
+        t64.s48 = found48[k];
+        t64.next_hi16 = 0;
+        for (int i = 0; i < n_threads; i++) {
+            handles[i] = CreateThread(NULL, 0, worker64, &t64, 0, NULL);
+        }
+        for (int i = 0; i < n_threads; i++) {
+            if (handles[i]) {
+                WaitForSingleObject(handles[i], INFINITE);
+                CloseHandle(handles[i]);
             }
         }
     }
+    DeleteCriticalSection(&t64.cs);
+
     if (total64 == 0) {
         for (int i = 0; i < n_found48; i++) {
             printf("SEED48_ONLY %" PRIu64 "\n", found48[i]);
