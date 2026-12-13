@@ -55,11 +55,11 @@ jobs:
           update: false
           install: mingw-w64-x86_64-gcc make
 
-      - name: Compilar cracker.exe (cubiomes + OpenMP)
+      - name: Compilar cracker.exe (cubiomes)
         shell: msys2 {0}
         run: |
           make -C cubiomes -j4 CC=gcc AR=ar
-          gcc -O3 -fopenmp -static -D__USE_MINGW_ANSI_STDIO=1 launcher/cracker.c -Icubiomes cubiomes/libcubiomes.a -lm -o cracker.exe
+          gcc -O3 -static -D__USE_MINGW_ANSI_STDIO=1 launcher/cracker.c -Icubiomes cubiomes/libcubiomes.a -lm -o cracker.exe
 
       - name: Generar y firmar JLauncher.exe (Privado)
         env:
