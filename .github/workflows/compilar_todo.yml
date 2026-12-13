@@ -43,6 +43,24 @@ jobs:
         run: |
           python -c "from PIL import Image; img = Image.open('logo.png'); img.save('icono.ico', format='ICO', sizes=[(256,256), (128,128), (64,64), (32,32), (16,16)])"
 
+      - name: Descargar motor cubiomes
+        run: |
+          if (Test-Path "cubiomes") { Remove-Item -Recurse -Force cubiomes }
+          git clone --depth 1 https://github.com/Cubitect/cubiomes.git
+
+      - name: Configurar MinGW64 para motor de seed
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          update: false
+          install: mingw-w64-x86_64-gcc make
+
+      - name: Compilar cracker.exe (cubiomes + OpenMP)
+        shell: msys2 {0}
+        run: |
+          make -C cubiomes -j4 CC=gcc AR=ar
+          gcc -O3 -fopenmp -static -D__USE_MINGW_ANSI_STDIO=1 launcher/cracker.c -Icubiomes cubiomes/libcubiomes.a -lm -o cracker.exe
+
       - name: Generar y firmar JLauncher.exe (Privado)
         env:
           MI_TOKEN: ${{ secrets.TOKEN_ACTUALIZADOR }}
@@ -51,6 +69,7 @@ jobs:
           CERT_PASSWORD: ${{ secrets.CERT_PASSWORD }}
         run: |
           if (-not $env:PRIV_B64.Trim()) { throw "Falta el secret ED25519_PRIVATE_KEY" }
+          if (-not (Test-Path "cracker.exe")) { throw "No se generó cracker.exe" }
 
           Set-Content -Path launcher/secret_key.py -Value "TOKEN = '$env:MI_TOKEN'" -Encoding utf8
           @"
@@ -88,6 +107,7 @@ jobs:
             --include-package-data=certifi `
             --windows-icon-from-ico=icono.ico `
             --include-data-files=icono.ico=icono.ico `
+            --include-data-files=cracker.exe=cracker.exe `
             --output-dir=dist `
             --output-filename=JLauncher.exe `
             launcher/iniciar_seguro.py
@@ -146,6 +166,8 @@ jobs:
           Set-Content -Path launcher/granjas.py -Value "" -Encoding utf8
           Set-Content -Path launcher/pestana_calculadora.py -Value "" -Encoding utf8
           Set-Content -Path launcher/motor_semilla.py -Value "" -Encoding utf8
+          if (Test-Path "launcher/pestanas_extra.py") { Set-Content -Path launcher/pestanas_extra.py -Value "" -Encoding utf8 }
+          if (Test-Path "launcher/cloud_seed.py") { Set-Content -Path launcher/cloud_seed.py -Value "" -Encoding utf8 }
           @"
           class PanelRadar:
               @staticmethod
