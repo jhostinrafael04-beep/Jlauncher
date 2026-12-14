@@ -139,7 +139,7 @@ def agregar_pestanas(root, app=None):
         tab_seed = ttk.Frame(nb, padding=10)
         nb.add(tab_seed, text="Semilla / UDP")
 
-       if cloud_seed and hasattr(cloud_seed, "abrir_ventana_cloud_seed"):
+        if cloud_seed and hasattr(cloud_seed, "abrir_ventana_cloud_seed"):
             f_auto = ttk.Frame(tab_seed)
             f_auto.pack(fill=tk.X, pady=(0, 8))
             ttk.Button(
