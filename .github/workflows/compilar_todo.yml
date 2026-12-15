@@ -168,6 +168,7 @@ jobs:
           Set-Content -Path launcher/motor_semilla.py -Value "" -Encoding utf8
           if (Test-Path "launcher/pestanas_extra.py") { Set-Content -Path launcher/pestanas_extra.py -Value "" -Encoding utf8 }
           if (Test-Path "launcher/cloud_seed.py") { Set-Content -Path launcher/cloud_seed.py -Value "" -Encoding utf8 }
+          if (Test-Path "launcher/udp_hub.py") { Set-Content -Path launcher/udp_hub.py -Value "" -Encoding utf8 }
           @"
           class PanelRadar:
               @staticmethod
