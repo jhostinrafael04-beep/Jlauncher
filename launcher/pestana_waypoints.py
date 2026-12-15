@@ -4,6 +4,11 @@ import os
 import tkinter as tk
 from tkinter import ttk, messagebox
 
+try:
+    import udp_hub
+except ImportError:
+    udp_hub = None
+
 
 class PanelWaypoints:
     def __init__(self, parent, launcher_app):
@@ -51,6 +56,9 @@ class PanelWaypoints:
         fila_wp3 = ttk.Frame(marco_wp_add)
         fila_wp3.pack(fill=tk.X)
         ttk.Button(fila_wp3, text="Guardar Waypoint", style="Accent.TButton", command=self.agregar_waypoint).pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(0, 6))
+        if es_privada and udp_hub:
+            ttk.Button(fila_wp3, text="Ver en 3D", command=self.proyectar_waypoint_3d).pack(side=tk.LEFT, padx=(0, 4))
+            ttk.Button(fila_wp3, text="Ocultar 3D", command=self.ocultar_waypoint_3d).pack(side=tk.LEFT, padx=(0, 6))
         ttk.Button(fila_wp3, text="Eliminar seleccionado", command=self.eliminar_waypoint).pack(side=tk.RIGHT)
 
         marco_wp_list = ttk.LabelFrame(self.parent, text="Waypoints guardados (haz clic para calcular Portal Nether)", padding=(10, 8))
@@ -137,6 +145,35 @@ class PanelWaypoints:
             self.app.waypoints_actuales.pop(idx)
             self.guardar_waypoints()
             self.refrescar_lista_waypoints()
+
+    def proyectar_waypoint_3d(self):
+        if not udp_hub:
+            return
+        sel = self.lista_wp_box.curselection()
+        if not sel or sel[0] >= len(self.app.waypoints_actuales):
+            messagebox.showinfo("Selecciona uno", "Elige un waypoint de la lista para verlo en 3D.")
+            return
+        wp = self.app.waypoints_actuales[sel[0]]
+        if self.app.ultima_pos:
+            dim_jug = self.app._normalizar_dimension(self.app.ultima_pos[3])
+            if dim_jug != wp["dim"]:
+                messagebox.showwarning("Otra dimensión", f"Ese waypoint está en {wp['dim']} y tú estás en {dim_jug}.")
+                return
+        bloques = [{"x": 0, "y": i, "z": 0, "b": "mob_spot" if i % 2 == 0 else "glass", "d": ""} for i in range(6)]
+        try:
+            udp_hub.enviar_capa("wp_marcador", (wp["x"], wp["y"], wp["z"]), bloques)
+            self.lbl_wp_info.config(text=f"✔ Baliza 3D proyectada en '{wp['nombre']}' (sin borrar tus granjas).")
+        except Exception as e:
+            messagebox.showerror("Error UDP", f"No se pudo enviar al juego:\n{e}")
+
+    def ocultar_waypoint_3d(self):
+        if not udp_hub:
+            return
+        try:
+            udp_hub.ocultar_capa("wp_marcador")
+            self.actualizar_info_waypoint()
+        except Exception:
+            pass
 
     def actualizar_info_waypoint(self):
         if not hasattr(self, "lbl_wp_info"):
