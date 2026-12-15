@@ -2,12 +2,18 @@ import math
 import socket
 import threading
 import time
+import tkinter as tk
+from tkinter import ttk, messagebox
+
 try:
     import cloud_seed
 except ImportError:
     cloud_seed = None
-import tkinter as tk
-from tkinter import ttk, messagebox
+
+try:
+    import udp_hub
+except ImportError:
+    udp_hub = None
 
 try:
     import winsound
@@ -157,17 +163,23 @@ class PanelRadar:
 
         try:
             puerto = self._puerto_actual()
-            self.sock_udp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-            self.sock_udp.bind(("127.0.0.1", puerto))
-            threading.Thread(target=self.escuchar_coordenadas, daemon=True).start()
+            sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            sock.bind(("127.0.0.1", puerto))
+            self.sock_udp = sock
+            threading.Thread(target=self.escuchar_coordenadas, args=(sock,), daemon=True).start()
         except Exception as e:
             messagebox.showerror("Error de puerto", f"No se pudo abrir el puerto UDP:\n{e}")
 
-    def escuchar_coordenadas(self):
-        while self._sync_habilitado() and self.sock_udp:
+    def escuchar_coordenadas(self, sock=None):
+        if sock is None:
+            sock = self.sock_udp
+        while self._sync_habilitado() and sock is not None and sock is self.sock_udp:
             try:
-                datos, _ = self.sock_udp.recvfrom(16384)
+                datos, _ = sock.recvfrom(16384)
                 mensaje = datos.decode("utf-8").strip()
+
+                if udp_hub and udp_hub.procesar_mensaje_entrante(mensaje):
+                    continue
 
                 if mensaje.startswith("SEED_CLUE|"):
                     partes = mensaje.split("|")
@@ -221,12 +233,6 @@ class PanelRadar:
                 break
             except Exception:
                 continue
-
-    def _actualizar_calc(self, y_str, dim):
-        if hasattr(self.app, "panel_calc"):
-            self.app.panel_calc.actualizar_desde_juego(y_str, dim)
-        elif hasattr(self.app, "actualizar_desde_juego"):
-            self.app.actualizar_desde_juego(y_str, dim)
 
     def _actualizar_calc(self, y_str, dim):
         if hasattr(self.app, "panel_calc"):
