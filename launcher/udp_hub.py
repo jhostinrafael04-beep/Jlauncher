@@ -3,127 +3,89 @@ import socket
 import threading
 import time
 
-PUERTO_A_MC = 25600      # JLauncher -> Minecraft (Holograma3D)
-PUERTO_DESDE_MC = 25601  # Minecraft -> JLauncher (Tareas, Seeds, Pong)
+try:
+    import gestor_tareas
+except ImportError:
+    gestor_tareas = None
 
-_suscriptores = {}  # accion -> [callbacks]
-_pistas_seed_cache = []
+PUERTO_HOLOGRAMA = 25600
+
+_suscriptores = {}
 _ultimo_pong = {"ts": 0.0, "capas": 0, "bloques": 0}
-_iniciado = False
 _lock = threading.Lock()
 
 
-def suscribir(accion: str, callback):
-    """Permite que cualquier pestaña escuche una acción UDP sin abrir otro puerto."""
+def suscribir(evento: str, callback):
     with _lock:
-        lista = _suscriptores.setdefault(accion, [])
+        lista = _suscriptores.setdefault(evento, [])
         if callback not in lista:
             lista.append(callback)
 
 
-def _notificar(accion: str, data: dict):
+def _notificar(evento: str, data):
     with _lock:
-        callbacks = list(_suscriptores.get(accion, [])) + list(_suscriptores.get("*", []))
-    for cb in callbacks:
+        cbs = list(_suscriptores.get(evento, []))
+    for cb in cbs:
         try:
             cb(data)
         except Exception:
             pass
 
 
-def _despachar_paquete(data: dict):
-    accion = data.get("accion", "")
+def procesar_mensaje_entrante(mensaje: str) -> bool:
+    """Procesa mensajes UDP extra que llegan por el puerto del radar (25599)."""
+    if mensaje.startswith("TODO|"):
+        texto = mensaje.split("|", 1)[1].strip()
+        if texto and gestor_tareas:
+            gestor_tareas.agregar_tarea_desde_minecraft(texto)
+        _notificar("TODO", texto)
+        return True
 
-    if accion == "añadir_tarea":
-        tarea = data.get("tarea", "").strip()
-        if tarea:
-            try:
-                import gestor_tareas
-                gestor_tareas.agregar_tarea_desde_minecraft(tarea)
-            except Exception:
-                pass
-
-    elif accion == "pista_seed":
-        _pistas_seed_cache.append(data)
-
-    elif accion == "pong":
+    if mensaje.startswith("PONG|"):
+        partes = mensaje.split("|")
+        capas = int(partes[1]) if len(partes) > 1 and partes[1].isdigit() else 0
+        bloques = int(partes[2]) if len(partes) > 2 and partes[2].isdigit() else 0
         _ultimo_pong["ts"] = time.time()
-        _ultimo_pong["capas"] = int(data.get("capas", 0))
-        _ultimo_pong["bloques"] = int(data.get("bloques", 0))
+        _ultimo_pong["capas"] = capas
+        _ultimo_pong["bloques"] = bloques
+        _notificar("PONG", dict(_ultimo_pong))
+        return True
 
-    _notificar(accion, data)
-
-
-def iniciar_hub_udp():
-    """Inicia una sola vez el receptor central en el puerto 25601."""
-    global _iniciado
-    with _lock:
-        if _iniciado:
-            return
-        _iniciado = True
-
-    def _bucle():
-        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        try:
-            sock.bind(("127.0.0.1", PUERTO_DESDE_MC))
-        except Exception:
-            return
-
-        while True:
-            try:
-                raw, _ = sock.recvfrom(65536)
-                data = json.loads(raw.decode("utf-8", errors="ignore").strip())
-                if isinstance(data, dict):
-                    _despachar_paquete(data)
-            except Exception:
-                continue
-
-    threading.Thread(target=_bucle, daemon=True, name="JLauncher-UDP-Hub").start()
+    return False
 
 
-def enviar_a_minecraft(payload: dict):
-    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-    try:
-        raw = json.dumps(payload, separators=(",", ":")).encode("utf-8")
-        sock.sendto(raw, ("127.0.0.1", PUERTO_A_MC))
-    finally:
-        sock.close()
+def enviar_a_holograma(payload: dict, puerto: int = PUERTO_HOLOGRAMA):
+    raw = json.dumps(payload, separators=(",", ":")).encode("utf-8")
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+        s.sendto(raw, ("127.0.0.1", puerto))
 
 
-def enviar_holograma(capa_id: str, origen: dict, bloques: list, orientacion: str = "N"):
-    """Envía una capa independiente a Minecraft sin borrar las demás capas activas."""
-    enviar_a_minecraft({
+def enviar_capa(capa_id: str, origen: tuple, bloques: list, orientacion: str = "N", puerto: int = PUERTO_HOLOGRAMA):
+    ox, oy, oz = int(origen[0]), int(origen[1]), int(origen[2])
+    enviar_a_holograma({
         "accion": "mostrar",
         "id": capa_id,
         "granja": capa_id,
         "orientacion": orientacion,
-        "origen": origen,
+        "origen": {"x": ox, "y": oy, "z": oz},
         "bloques": bloques,
-    })
+    }, puerto=puerto)
 
 
-def ocultar_holograma(capa_id: str = None):
-    """Si pasas capa_id oculta solo esa capa; si es None oculta todo."""
+def ocultar_capa(capa_id: str = None, puerto: int = PUERTO_HOLOGRAMA):
     payload = {"accion": "ocultar"}
     if capa_id:
         payload["id"] = capa_id
-    enviar_a_minecraft(payload)
+    enviar_a_holograma(payload, puerto=puerto)
 
 
-def obtener_pistas_seed() -> list:
-    return list(_pistas_seed_cache)
+def configurar_sobrantes(activo: bool, puerto: int = PUERTO_HOLOGRAMA):
+    enviar_a_holograma({"accion": "sobrantes", "activo": bool(activo)}, puerto=puerto)
 
 
-def limpiar_pistas_seed():
-    _pistas_seed_cache.clear()
-
-
-def estado_conexion_mc(timeout: float = 1.2) -> dict:
-    """Envía un ping real a Holograma3D y espera la respuesta pong."""
-    iniciar_hub_udp()
+def comprobar_conexion_holograma(timeout: float = 1.2, puerto: int = PUERTO_HOLOGRAMA) -> dict:
     antes = _ultimo_pong["ts"]
-    enviar_a_minecraft({"accion": "ping"})
+    enviar_a_holograma({"accion": "ping"}, puerto=puerto)
     inicio = time.time()
     while time.time() - inicio < timeout:
         if _ultimo_pong["ts"] > antes:
