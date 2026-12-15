@@ -9,6 +9,11 @@ except ImportError:
     cloud_seed = None
 
 try:
+    import udp_hub
+except ImportError:
+    udp_hub = None
+
+try:
     import herramientas_avanzadas
 except ImportError:
     herramientas_avanzadas = None
@@ -73,7 +78,7 @@ def agregar_pestanas(root, app=None):
         return
 
     # ----------------------------------------------------------
-    # PESTAÑA 1: Conversor Schematic -> JSON
+    # PESTAÑA 1: Conversor Schematic -> JSON (+ proyección en capa aparte)
     # ----------------------------------------------------------
     if herramientas_avanzadas and hasattr(herramientas_avanzadas, "convertir_schematic_a_json"):
         tab_conv = ttk.Frame(nb, padding=10)
@@ -127,15 +132,41 @@ def agregar_pestanas(root, app=None):
                 json.dump(ultimo_json["data"], f, indent=2, ensure_ascii=False)
             messagebox.showinfo("Guardado", "Listo. Ya puedes importarlo en la pestaña Granjas.", parent=tab_conv)
 
+        def _proyectar_conv():
+            if not udp_hub or not ultimo_json["data"]:
+                messagebox.showwarning("Vacío", "Convierte un .schematic primero.", parent=tab_conv)
+                return
+            origen = (0, 64, 0)
+            if app and hasattr(app, "panel_granjas") and app.panel_granjas.ancla_mundo:
+                origen = app.panel_granjas.ancla_mundo
+            elif app and getattr(app, "ultima_pos", None):
+                origen = app.ultima_pos[:3]
+
+            bloques_udp = [
+                {"x": int(x), "y": int(y), "z": int(z), "b": str(t), "d": str(d)}
+                for x, y, z, t, d in ultimo_json["data"].get("plano_3d", [])
+            ]
+            if len(json.dumps(bloques_udp, separators=(",", ":"))) > 60000:
+                messagebox.showwarning("Muy grande", "Supera el límite UDP (64 KB). Guárdalo como .json e impórtalo por partes.", parent=tab_conv)
+                return
+            try:
+                udp_hub.enviar_capa("conversor", origen, bloques_udp)
+                lbl_conv.config(text=f"✔ Proyectado en capa 'conversor' ({len(bloques_udp)} bloques) en {origen}")
+            except Exception as e:
+                messagebox.showerror("Error UDP", str(e), parent=tab_conv)
+
         fb = ttk.Frame(tab_conv)
         fb.pack(fill=tk.X)
         ttk.Button(fb, text="Seleccionar .schematic y Convertir", command=_convertir).pack(side=tk.LEFT, padx=(0, 6))
-        ttk.Button(fb, text="Guardar .json", command=_guardar_en_granjas).pack(side=tk.LEFT)
+        ttk.Button(fb, text="Guardar .json", command=_guardar_en_granjas).pack(side=tk.LEFT, padx=(0, 6))
+        if udp_hub:
+            ttk.Button(fb, text="Proyectar en 3D", command=_proyectar_conv).pack(side=tk.LEFT, padx=(0, 6))
+            ttk.Button(fb, text="Ocultar", command=lambda: udp_hub.ocultar_capa("conversor")).pack(side=tk.RIGHT)
 
     # ----------------------------------------------------------
     # PESTAÑA 2: Semillas, Estructuras y Diagnóstico UDP
     # ----------------------------------------------------------
-    if utilidades_extra or cloud_seed:
+    if utilidades_extra or cloud_seed or udp_hub:
         tab_seed = ttk.Frame(nb, padding=10)
         nb.add(tab_seed, text="Semilla / UDP")
 
@@ -205,14 +236,44 @@ def agregar_pestanas(root, app=None):
 
             ttk.Button(fxyz, text="Calcular", command=_calc_est).pack(side=tk.LEFT)
 
-            fudp = ttk.LabelFrame(tab_seed, text="Monitor UDP Holograma (Puerto 25600)", padding=6)
-            fudp.pack(fill=tk.X)
-            lbl_udp = ttk.Label(fudp, text="Estado: sin probar")
-            lbl_udp.pack(anchor=tk.W, pady=(0, 4))
-            fub = ttk.Frame(fudp)
-            fub.pack(fill=tk.X)
-            ttk.Button(fub, text="Probar UDP", command=lambda: lbl_udp.config(text=utilidades_extra.verificar_estado_udp())).pack(side=tk.LEFT, padx=(0, 6))
-            ttk.Button(fub, text="Forzar Ocultar Holograma", command=utilidades_extra.forzar_ocultar_holograma).pack(side=tk.LEFT)
+        # Monitor UDP en vivo (Puerto 25600 <-> 25599)
+        fudp = ttk.LabelFrame(tab_seed, text="Monitor UDP Multi-Capa (25600 <-> 25599)", padding=6)
+        fudp.pack(fill=tk.X)
+        lbl_udp = ttk.Label(fudp, text="Estado: sin probar")
+        lbl_udp.pack(anchor=tk.W, pady=(0, 4))
+        fub = ttk.Frame(fudp)
+        fub.pack(fill=tk.X)
+
+        def _probar_udp():
+            if udp_hub:
+                lbl_udp.config(text="Probando conexión real con Minecraft...")
+                def _ping():
+                    res = udp_hub.comprobar_conexion_holograma()
+                    txt = f"✔ Conectado: {res['capas']} capas, {res['bloques']} bloques activos" if res["conectado"] else "✖ Sin respuesta (abre Minecraft con el mod)"
+                    tab_seed.after(0, lambda: lbl_udp.config(text=txt) if lbl_udp.winfo_exists() else None)
+                import threading
+                threading.Thread(target=_ping, daemon=True).start()
+            elif utilidades_extra:
+                lbl_udp.config(text=utilidades_extra.verificar_estado_udp())
+
+        def _ocultar_todo():
+            if udp_hub:
+                udp_hub.ocultar_capa(None)
+                lbl_udp.config(text="Todas las capas ocultadas.")
+            elif utilidades_extra:
+                utilidades_extra.forzar_ocultar_holograma()
+
+        ttk.Button(fub, text="Probar UDP", command=_probar_udp).pack(side=tk.LEFT, padx=(0, 6))
+        ttk.Button(fub, text="Ocultar Todo", command=_ocultar_todo).pack(side=tk.LEFT, padx=(0, 6))
+
+        if udp_hub:
+            var_sobr = tk.BooleanVar(value=True)
+            ttk.Checkbutton(
+                fub,
+                text="Sobrantes en rojo (aire)",
+                variable=var_sobr,
+                command=lambda: udp_hub.configurar_sobrantes(var_sobr.get())
+            ).pack(side=tk.RIGHT)
 
     # ----------------------------------------------------------
     # PESTAÑA 3: YUNQUE (Libros necesarios + Niveles de XP)
@@ -261,7 +322,6 @@ def agregar_pestanas(root, app=None):
                 return
             pasos = calculadora_yunque.generar_arbol_combinacion(libros_sel)
             coste_libros = sum(costes_base.get(x, 4) for x in libros_sel)
-            # En árbol binario equilibrado, el coste total en niveles suele ser aprox. suma de costes + penalizaciones de árbol
             niveles_aprox = coste_libros + max(0, (len(libros_sel) - 1) * 2)
             resumen = [
                 f"Total de libros necesarios: {len(libros_sel)}",
@@ -275,7 +335,6 @@ def agregar_pestanas(root, app=None):
         ttk.Button(r_lib, text="Limpiar", command=_clear_libros).pack(side=tk.LEFT)
         ttk.Button(f_lib, text="Calcular Libros y Experiencia Necesaria", command=_calc_yunque_libros).pack(fill=tk.X)
 
-        # Simulador puntual de una combinación en Yunque
         f_sim = ttk.LabelFrame(tab_yunque, text="2. Simulador de Combinación Puntual (¿Saldrá 'Demasiado caro'?)", padding=6)
         f_sim.pack(fill=tk.X)
 
@@ -349,7 +408,6 @@ def agregar_pestanas(root, app=None):
 
     ttk.Button(rm, text="Calcular Librerías", command=_calc_librerias).pack(side=tk.LEFT)
 
-    # Guía por pieza + validador + plano 5x5
     f_guia = ttk.LabelFrame(tab_mesa, text="2. Guía de Encantamientos por Pieza y Distribución 5x5", padding=6)
     f_guia.pack(fill=tk.BOTH, expand=True)
 
@@ -456,6 +514,8 @@ def agregar_pestanas(root, app=None):
             lst_tar.pack(fill=tk.BOTH, expand=True, pady=(0, 4))
 
             def _refrescar_tareas():
+                if not lst_tar.winfo_exists():
+                    return
                 lst_tar.delete(0, tk.END)
                 for t in gestor_tareas.cargar_tareas():
                     marca = "[✔]" if t.get("completada") else "[ ]"
@@ -487,6 +547,12 @@ def agregar_pestanas(root, app=None):
             ttk.Button(ft_bot, text="Eliminar", command=_del_tar).pack(side=tk.LEFT, padx=(0, 4))
             ttk.Button(ft_bot, text="Refrescar", command=_refrescar_tareas).pack(side=tk.RIGHT)
             _refrescar_tareas()
+
+            if udp_hub:
+                udp_hub.suscribir(
+                    "TODO",
+                    lambda _: tab_extra.after(0, _refrescar_tareas) if tab_extra.winfo_exists() else None
+                )
 
         if optimizador_rendimiento:
             fpc = ttk.LabelFrame(tab_extra, text="Rendimiento y Limpieza .minecraft", padding=6)
