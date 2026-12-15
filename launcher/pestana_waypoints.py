@@ -26,7 +26,7 @@ class PanelWaypoints:
         fg_ok = getattr(self.app, "FG_OK", "#34d399")
         es_privada = getattr(self.app, "ES_PRIVADA", True)
 
-        marco_wp_add = ttk.LabelFrame(self.parent, text="Guardar Marcador / Waypoint", padding=(10, 8))
+        marco_wp_add = ttk.LabelFrame(self.parent, text="Guardar Marcador / Waypoint (o usa /guardar en el chat)", padding=(10, 8))
         marco_wp_add.pack(fill=tk.X, pady=(0, 8))
 
         fila_wp1 = ttk.Frame(marco_wp_add)
@@ -81,6 +81,12 @@ class PanelWaypoints:
         )
         self.lbl_wp_info.pack(fill=tk.X)
 
+        if es_privada and udp_hub and hasattr(udp_hub, "suscribir"):
+            udp_hub.suscribir(
+                "WP",
+                lambda wp: self.parent.after(0, lambda d=wp: self.agregar_waypoint_desde_juego(d)) if self.parent.winfo_exists() else None
+            )
+
     def _ruta_waypoints(self):
         return os.path.join(self.app.obtener_dir_instancia(), "waypoints.json")
 
@@ -134,6 +140,11 @@ class PanelWaypoints:
         self.app.waypoints_actuales.append({"nombre": nombre, "x": x, "y": y, "z": z, "dim": dim})
         self.guardar_waypoints()
         self.wp_nombre.delete(0, tk.END)
+        self.refrescar_lista_waypoints()
+
+    def agregar_waypoint_desde_juego(self, wp: dict):
+        self.app.waypoints_actuales.append(wp)
+        self.guardar_waypoints()
         self.refrescar_lista_waypoints()
 
     def eliminar_waypoint(self):
