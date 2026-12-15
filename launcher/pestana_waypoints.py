@@ -56,7 +56,7 @@ class PanelWaypoints:
         fila_wp3 = ttk.Frame(marco_wp_add)
         fila_wp3.pack(fill=tk.X)
         ttk.Button(fila_wp3, text="Guardar Waypoint", style="Accent.TButton", command=self.agregar_waypoint).pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(0, 6))
-        if es_privada and udp_hub:
+        if es_privada and udp_hub and hasattr(udp_hub, "enviar_capa"):
             ttk.Button(fila_wp3, text="Ver en 3D", command=self.proyectar_waypoint_3d).pack(side=tk.LEFT, padx=(0, 4))
             ttk.Button(fila_wp3, text="Ocultar 3D", command=self.ocultar_waypoint_3d).pack(side=tk.LEFT, padx=(0, 6))
         ttk.Button(fila_wp3, text="Eliminar seleccionado", command=self.eliminar_waypoint).pack(side=tk.RIGHT)
@@ -147,7 +147,7 @@ class PanelWaypoints:
             self.refrescar_lista_waypoints()
 
     def proyectar_waypoint_3d(self):
-        if not udp_hub:
+        if not udp_hub or not hasattr(udp_hub, "enviar_capa"):
             return
         sel = self.lista_wp_box.curselection()
         if not sel or sel[0] >= len(self.app.waypoints_actuales):
@@ -167,7 +167,7 @@ class PanelWaypoints:
             messagebox.showerror("Error UDP", f"No se pudo enviar al juego:\n{e}")
 
     def ocultar_waypoint_3d(self):
-        if not udp_hub:
+        if not udp_hub or not hasattr(udp_hub, "ocultar_capa"):
             return
         try:
             udp_hub.ocultar_capa("wp_marcador")
