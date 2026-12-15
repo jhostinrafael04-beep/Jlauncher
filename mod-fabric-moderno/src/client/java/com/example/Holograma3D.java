@@ -20,6 +20,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.gizmos.GizmoStyle;
 import net.minecraft.gizmos.Gizmos;
 import net.minecraft.gizmos.TextGizmo.Style;
+import net.minecraft.network.chat.Component;
 import net.minecraft.util.LightCoordsUtil;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.block.Blocks;
@@ -183,6 +184,92 @@ public class Holograma3D {
 
     private static final Map<String, CapaHolo> capas = new ConcurrentHashMap<>();
     private static final Set<Long> todasLasPosicionesMundo = ConcurrentHashMap.newKeySet();
+
+    private static volatile long ultimoCheckMundoMs = 0L;
+    private static volatile long ultimoEnvioMundoMs = 0L;
+    private static volatile String ultimoMundoId = "";
+
+    private static String limpiarIdMundo(String raw) {
+        return raw.trim().replaceAll("[^a-zA-Z0-9._-]", "_");
+    }
+
+    public static String obtenerIdMundo(Minecraft client) {
+        try {
+            Object srv = client.getClass().getMethod("getCurrentServer").invoke(client);
+            if (srv != null) {
+                Object ip = srv.getClass().getField("ip").get(srv);
+                if (ip != null && !ip.toString().isBlank()) {
+                    return "srv_" + limpiarIdMundo(ip.toString());
+                }
+            }
+        } catch (Exception ignored) {}
+
+        try {
+            Object intSrv = client.getClass().getMethod("getSingleplayerServer").invoke(client);
+            if (intSrv != null) {
+                Object worldData = intSrv.getClass().getMethod("getWorldData").invoke(intSrv);
+                if (worldData != null) {
+                    Object name = worldData.getClass().getMethod("getLevelName").invoke(worldData);
+                    if (name != null && !name.toString().isBlank()) {
+                        return "local_" + limpiarIdMundo(name.toString());
+                    }
+                }
+            }
+        } catch (Exception ignored) {}
+
+        return "local_mundo";
+    }
+
+    public static void mostrarMensajeLocal(Minecraft client, Component msg) {
+        try {
+            Object gui = client.gui;
+            if (gui != null) {
+                Object chat = gui.getClass().getMethod("getChat").invoke(gui);
+                if (chat != null) {
+                    for (String mName : new String[]{"addClientSystemMessage", "addMessage"}) {
+                        try {
+                            chat.getClass().getMethod(mName, Component.class).invoke(chat, msg);
+                            return;
+                        } catch (NoSuchMethodException ignored) {}
+                    }
+                }
+            }
+        } catch (Exception ignored) {}
+
+        try {
+            if (client.player != null) {
+                client.player.getClass().getMethod("sendSystemMessage", Component.class).invoke(client.player, msg);
+                return;
+            }
+        } catch (Exception ignored) {}
+
+        try {
+            if (client.gui != null) {
+                client.gui.getClass().getMethod("setOverlayMessage", Component.class, boolean.class).invoke(client.gui, msg, false);
+            }
+        } catch (Exception ignored) {}
+    }
+
+    private static void verificarMundoActual(Minecraft client) {
+        long ahora = System.currentTimeMillis();
+        if (ahora - ultimoCheckMundoMs < 2000L) {
+            return;
+        }
+        ultimoCheckMundoMs = ahora;
+
+        String id = obtenerIdMundo(client);
+        if (!id.equals(ultimoMundoId) || (ahora - ultimoEnvioMundoMs >= 6000L)) {
+            ultimoMundoId = id;
+            ultimoEnvioMundoMs = ahora;
+            int puerto = Integer.getInteger("radar.port", 25599);
+            new Thread(() -> {
+                try (DatagramSocket sock = new DatagramSocket()) {
+                    byte[] data = ("MUNDO|" + id).getBytes(StandardCharsets.UTF_8);
+                    sock.send(new DatagramPacket(data, data.length, InetAddress.getByName("127.0.0.1"), puerto));
+                } catch (Exception ignored) {}
+            }, "MiXray-MundoUDP").start();
+        }
+    }
 
     private static void reconstruirIndiceMundo() {
         Set<Long> nuevo = ConcurrentHashMap.newKeySet();
@@ -387,11 +474,13 @@ public class Holograma3D {
     }
 
     public static void emitirGizmos() {
-        if (capas.isEmpty()) {
-            return;
-        }
         Minecraft client = Minecraft.getInstance();
         if (client.level == null || client.player == null) {
+            return;
+        }
+        verificarMundoActual(client);
+
+        if (capas.isEmpty()) {
             return;
         }
 
