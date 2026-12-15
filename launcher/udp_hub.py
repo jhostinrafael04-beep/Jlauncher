@@ -12,6 +12,7 @@ PUERTO_HOLOGRAMA = 25600
 
 _suscriptores = {}
 _ultimo_pong = {"ts": 0.0, "capas": 0, "bloques": 0}
+_mundo_actual = ""
 _lock = threading.Lock()
 
 
@@ -32,17 +33,32 @@ def _notificar(evento: str, data):
             pass
 
 
+def obtener_mundo_actual() -> str:
+    return _mundo_actual
+
+
 def procesar_mensaje_entrante(mensaje: str) -> bool:
     """Procesa mensajes UDP extra que llegan por el puerto del radar (25599)."""
+    global _mundo_actual
+
+    if mensaje.startswith("MUNDO|"):
+        mundo_id = mensaje.split("|", 1)[1].strip()
+        if mundo_id and mundo_id != _mundo_actual:
+            _mundo_actual = mundo_id
+            _notificar("MUNDO", mundo_id)
+        return True
+
     if mensaje.startswith("WP|"):
         partes = mensaje.split("|")
         if len(partes) >= 6:
+            mundo_id = partes[6].strip() if len(partes) >= 7 else _mundo_actual
             wp = {
                 "nombre": partes[1].strip() or "Punto",
                 "x": int(float(partes[2])),
                 "y": int(float(partes[3])),
                 "z": int(float(partes[4])),
                 "dim": partes[5].strip() or "Overworld",
+                "mundo_id": mundo_id,
             }
             _notificar("WP", wp)
         return True
