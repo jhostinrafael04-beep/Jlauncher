@@ -1,6 +1,7 @@
 import json
 import math
 import os
+import re
 import tkinter as tk
 from tkinter import ttk, messagebox
 
@@ -14,6 +15,7 @@ class PanelWaypoints:
     def __init__(self, parent, launcher_app):
         self.parent = parent
         self.app = launcher_app
+        self.mundo_activo = "general"
 
         self._construir_ui()
         self.cargar_waypoints()
@@ -25,6 +27,14 @@ class PanelWaypoints:
         border = getattr(self.app, "BORDER", "#374151")
         fg_ok = getattr(self.app, "FG_OK", "#34d399")
         es_privada = getattr(self.app, "ES_PRIVADA", True)
+
+        if es_privada:
+            fila_perfil = ttk.Frame(self.parent)
+            fila_perfil.pack(fill=tk.X, pady=(0, 6))
+            ttk.Label(fila_perfil, text="Mundo / Servidor:", font=("Segoe UI", 9, "bold")).pack(side=tk.LEFT)
+            self.combo_mundo = ttk.Combobox(fila_perfil, state="readonly")
+            self.combo_mundo.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(6, 0))
+            self.combo_mundo.bind("<<ComboboxSelected>>", self._al_cambiar_combo_mundo)
 
         marco_wp_add = ttk.LabelFrame(self.parent, text="Guardar Marcador / Waypoint (o usa /guardar en el chat)", padding=(10, 8))
         marco_wp_add.pack(fill=tk.X, pady=(0, 8))
@@ -83,12 +93,56 @@ class PanelWaypoints:
 
         if es_privada and udp_hub and hasattr(udp_hub, "suscribir"):
             udp_hub.suscribir(
+                "MUNDO",
+                lambda mid: self.parent.after(0, lambda m=mid: self.cambiar_mundo_activo(m, ocultar_3d=True)) if self.parent.winfo_exists() else None
+            )
+            udp_hub.suscribir(
                 "WP",
                 lambda wp: self.parent.after(0, lambda d=wp: self.agregar_waypoint_desde_juego(d)) if self.parent.winfo_exists() else None
             )
 
-    def _ruta_waypoints(self):
-        return os.path.join(self.app.obtener_dir_instancia(), "waypoints.json")
+    @staticmethod
+    def _limpiar_id(mundo_id: str) -> str:
+        limpio = re.sub(r"[^a-zA-Z0-9._-]", "_", str(mundo_id or "").strip())
+        return limpio or "general"
+
+    def _ruta_waypoints(self, mundo_id: str = None):
+        mid = self._limpiar_id(mundo_id if mundo_id is not None else self.mundo_activo)
+        nombre = "waypoints.json" if mid == "general" else f"waypoints_{mid}.json"
+        return os.path.join(self.app.obtener_dir_instancia(), nombre)
+
+    def _refrescar_combo_mundos(self):
+        if not hasattr(self, "combo_mundo"):
+            return
+        perfiles = ["general"]
+        dir_inst = self.app.obtener_dir_instancia()
+        if os.path.isdir(dir_inst):
+            for arch in sorted(os.listdir(dir_inst)):
+                if arch.startswith("waypoints_") and arch.endswith(".json"):
+                    mid = arch[len("waypoints_"):-len(".json")]
+                    if mid and mid not in perfiles:
+                        perfiles.append(mid)
+        if self.mundo_activo not in perfiles:
+            perfiles.append(self.mundo_activo)
+        self.combo_mundo.config(values=perfiles)
+        self.combo_mundo.set(self.mundo_activo)
+
+    def _al_cambiar_combo_mundo(self, _=None):
+        sel = self._limpiar_id(self.combo_mundo.get())
+        if sel != self.mundo_activo:
+            self.cambiar_mundo_activo(sel, ocultar_3d=False)
+
+    def cambiar_mundo_activo(self, mundo_id: str, ocultar_3d: bool = True):
+        nuevo = self._limpiar_id(mundo_id)
+        if nuevo == self.mundo_activo:
+            return
+        self.mundo_activo = nuevo
+        if ocultar_3d and udp_hub and hasattr(udp_hub, "ocultar_capa"):
+            try:
+                udp_hub.ocultar_capa("wp_marcador")
+            except Exception:
+                pass
+        self.cargar_waypoints()
 
     def cargar_waypoints(self):
         self.app.waypoints_actuales = []
@@ -101,6 +155,7 @@ class PanelWaypoints:
                     self.app.waypoints_actuales = data
             except Exception:
                 pass
+        self._refrescar_combo_mundos()
         self.refrescar_lista_waypoints()
 
     def guardar_waypoints(self):
@@ -108,6 +163,7 @@ class PanelWaypoints:
         os.makedirs(dir_inst, exist_ok=True)
         with open(self._ruta_waypoints(), "w", encoding="utf-8") as f:
             json.dump(self.app.waypoints_actuales, f, indent=2)
+        self._refrescar_combo_mundos()
 
     def refrescar_lista_waypoints(self):
         if not hasattr(self, "lista_wp_box"):
@@ -143,7 +199,11 @@ class PanelWaypoints:
         self.refrescar_lista_waypoints()
 
     def agregar_waypoint_desde_juego(self, wp: dict):
-        self.app.waypoints_actuales.append(wp)
+        mid = wp.get("mundo_id", "")
+        if mid and self._limpiar_id(mid) != self.mundo_activo:
+            self.cambiar_mundo_activo(mid, ocultar_3d=True)
+        limpio = {"nombre": wp["nombre"], "x": wp["x"], "y": wp["y"], "z": wp["z"], "dim": wp["dim"]}
+        self.app.waypoints_actuales.append(limpio)
         self.guardar_waypoints()
         self.refrescar_lista_waypoints()
 
@@ -191,7 +251,7 @@ class PanelWaypoints:
             return
         sel = self.lista_wp_box.curselection()
         if not sel or sel[0] >= len(self.app.waypoints_actuales):
-            self.lbl_wp_info.config(text="Selecciona un Waypoint para ver su portal Nether/Overworld y distancia.")
+            self.lbl_wp_info.config(text=f"[{self.mundo_activo}] Selecciona un Waypoint para ver su portal Nether y distancia.")
             return
 
         wp = self.app.waypoints_actuales[sel[0]]
