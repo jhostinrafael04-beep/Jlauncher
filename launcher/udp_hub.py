@@ -34,6 +34,19 @@ def _notificar(evento: str, data):
 
 def procesar_mensaje_entrante(mensaje: str) -> bool:
     """Procesa mensajes UDP extra que llegan por el puerto del radar (25599)."""
+    if mensaje.startswith("WP|"):
+        partes = mensaje.split("|")
+        if len(partes) >= 6:
+            wp = {
+                "nombre": partes[1].strip() or "Punto",
+                "x": int(float(partes[2])),
+                "y": int(float(partes[3])),
+                "z": int(float(partes[4])),
+                "dim": partes[5].strip() or "Overworld",
+            }
+            _notificar("WP", wp)
+        return True
+
     if mensaje.startswith("TODO|"):
         texto = mensaje.split("|", 1)[1].strip()
         if texto and gestor_tareas:
