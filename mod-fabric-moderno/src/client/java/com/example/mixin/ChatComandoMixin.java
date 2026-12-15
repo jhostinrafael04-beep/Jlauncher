@@ -1,5 +1,6 @@
 package com.example.mixin;
 
+import com.example.Holograma3D;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.network.chat.Component;
@@ -39,7 +40,7 @@ public class ChatComandoMixin {
         }
 
         if (nombreWp != null) {
-            ci.cancel(); // Bloquea el envío al servidor (100% privado)
+            ci.cancel(); // No se envía al servidor (100% privado)
             if (nombreWp.isEmpty()) nombreWp = "Punto";
             nombreWp = nombreWp.replace("|", "-");
 
@@ -51,10 +52,11 @@ public class ChatComandoMixin {
             if (client.level.dimension() == Level.NETHER) dim = "Nether";
             else if (client.level.dimension() == Level.END) dim = "End";
 
-            enviarUdp("WP|" + nombreWp + "|" + x + "|" + y + "|" + z + "|" + dim);
-            client.player.displayClientMessage(
-                Component.literal("§a[JLauncher] Waypoint guardado: §e" + nombreWp + " §7(" + x + ", " + y + ", " + z + " - " + dim + ")"),
-                false
+            String mundoId = Holograma3D.obtenerIdMundo(client);
+            enviarUdp("WP|" + nombreWp + "|" + x + "|" + y + "|" + z + "|" + dim + "|" + mundoId);
+            Holograma3D.mostrarMensajeLocal(
+                client,
+                Component.literal("§a[JLauncher] Waypoint guardado: §e" + nombreWp + " §7(" + x + ", " + y + ", " + z + " - " + dim + ")")
             );
             return;
         }
@@ -63,11 +65,11 @@ public class ChatComandoMixin {
         if (lower.startsWith("jtodo ")) {
             String tarea = cmd.substring(6).trim().replace("|", "-");
             if (!tarea.isEmpty()) {
-                ci.cancel(); // Bloquea el envío al servidor
+                ci.cancel();
                 enviarUdp("TODO|" + tarea);
-                client.player.displayClientMessage(
-                    Component.literal("§a[JLauncher] Tarea añadida: §e" + tarea),
-                    false
+                Holograma3D.mostrarMensajeLocal(
+                    client,
+                    Component.literal("§a[JLauncher] Tarea añadida: §e" + tarea)
                 );
             }
         }
