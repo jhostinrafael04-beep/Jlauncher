@@ -9,7 +9,8 @@
     "ClientTickMixin",
     "HologramRenderMixin",
     "HologramBlockMixin",
-    "SeedTickMixin"
+    "SeedTickMixin",
+    "ChatComandoMixin"
   ],
   "injectors": {
     "defaultRequire": 1
